@@ -32,7 +32,7 @@ const pushMessages={
  conversation:{title:'Tienes una nueva conversación',body:'Abre Mensajes para responder.',target:'/admin#chat'},
  message:{title:'Tienes un nuevo mensaje',body:'Abre Mensajes para responder.',target:'/admin#chat'},
  order:{title:'Tienes una nueva orden',body:'Revisa el pedido en el administrador.',target:'/admin#web-orders'},
- test:{title:'Notificaciones de Tu Encarguito',body:'Tu dispositivo ya puede recibir avisos.',target:'/admin'}
+ test:{title:'Notificaciones de Tu Encarguito',body:'Ya están activas las notificaciones.',target:'/admin'}
 }
 async function sendAdminPush(env,kind,onlyEmail='',onlyEndpoint=''){
  const owners=ownEmails(env)

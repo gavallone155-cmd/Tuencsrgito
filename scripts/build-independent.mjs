@@ -42,4 +42,5 @@ const source='const catalogBarcodes='+fs.readFileSync('worker/manufacturer-barco
 const bundled=await build({stdin:{contents:source,resolveDir:process.cwd(),sourcefile:'encarguito.js'},bundle:true,format:'esm',platform:'browser',target:'es2022',write:false})
 fs.writeFileSync(out+'/server/index.js',bundled.outputFiles[0].contents)
 fs.copyFileSync('worker/admin-sw.js',out+'/assets/admin-sw.js')
+fs.copyFileSync('node_modules/@zxing/library/umd/index.min.js',out+'/assets/scanner.js')
 console.log('Compilado: '+Object.keys(photos).length+' imágenes y Worker independiente.')

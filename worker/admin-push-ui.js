@@ -16,27 +16,37 @@ function installAdminNotifications(side){
   status.textContent=/iPhone|iPad/.test(navigator.userAgent)?'En Safari, agrega Administración a la pantalla de inicio y ábrela desde su icono.':'Este navegador no admite avisos con la página cerrada.'
   return
  }
- const ready=navigator.serviceWorker.register('/admin-sw.js').then(()=>navigator.serviceWorker.ready)
- ready.then(async registration=>{
-  const current=await registration.pushManager.getSubscription()
-  if(current&&Notification.permission==='granted'){
-   await api('admin-push/subscribe',current.toJSON())
+ let registration,publicKey,currentDevice
+ opt.disabled=true
+ status.textContent='Preparando avisos…'
+ const ready=Promise.all([navigator.serviceWorker.register('/admin-sw.js').then(()=>navigator.serviceWorker.ready),api('admin-push/key')]).then(async ([worker,keys])=>{
+  registration=worker
+  publicKey=Uint8Array.from(atob(keys.publicKey.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0))
+  currentDevice=await worker.pushManager.getSubscription()
+  opt.disabled=false
+  status.textContent=''
+  if(currentDevice&&Notification.permission==='granted'){
+   await api('admin-push/subscribe',currentDevice.toJSON())
    refresh(true)
   }
- }).catch(()=>{status.textContent='No se pudieron preparar las notificaciones.'})
+  return worker
+ })
+ ready.catch(()=>{status.textContent='No se pudieron preparar las notificaciones. Vuelve a cargar el administrador.'})
  opt.onclick=async()=>{
+  if(!registration||!publicKey)return
   opt.disabled=true
   try{
-   if(await Notification.requestPermission()!=='granted'){
-    status.textContent='Permite las notificaciones de Tu Encarguito en los ajustes del dispositivo.'
-    return
-   }
-   const [registration,keys]=await Promise.all([ready,api('admin-push/key')])
-   const publicKey=Uint8Array.from(atob(keys.publicKey.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0))
-   const subscription=(await registration.pushManager.getSubscription())||await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:publicKey})
+   const subscription=currentDevice||await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:publicKey})
    await api('admin-push/subscribe',subscription.toJSON())
+   currentDevice=subscription
    refresh(true)
-  }catch(error){status.textContent=error.message||'No se pudieron activar los avisos.'}
+   try{
+    await api('admin-push/test',{endpoint:subscription.endpoint})
+    status.textContent='Notificación de activación enviada.'
+   }catch{status.textContent='Avisos registrados. Usa Enviar prueba para verificar la recepción.'}
+  }catch(error){
+   status.textContent=Notification.permission==='denied'?'Activa las notificaciones en los ajustes del dispositivo.':error.message||'No se pudieron activar los avisos.'
+  }
   finally{opt.disabled=false}
  }
  test.onclick=async()=>{
@@ -54,6 +64,7 @@ function installAdminNotifications(side){
   try{
    const device=await (await ready).pushManager.getSubscription()
    if(device){await api('admin-push/unsubscribe',{endpoint:device.endpoint});await device.unsubscribe()}
+   currentDevice=null
    refresh(false)
   }catch(error){status.textContent=error.message}
   finally{off.disabled=false}

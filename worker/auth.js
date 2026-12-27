@@ -21,6 +21,20 @@ async function checkPassword(password,stored,pepper){
  const digest=await passHash(password,pepper,value.split(':')[0]);return !!stored&&same(digest,value)
 }
 const cookieName='__Host-encarguito'
+const sessionSeconds=remember=>remember?7*24*3600:12*3600
+const backupCode=()=>randomToken().slice(0,24).toUpperCase().match(/.{1,6}/g).join('-')
+const normalizeBackup=code=>String(code||'').trim().replaceAll('-','').toUpperCase()
+async function createBackupCodes(request,env,email){
+ const input=await request.json().catch(()=>null)
+ if(!passwordOK(input?.password)||!await rateLimit(request,env,'backup-create',email))return fail('Revisa la contraseña o vuelve a intentarlo más tarde.',403)
+ const account=await env.DB.prepare('SELECT password_hash FROM auth_accounts WHERE email=?').bind(email).first()
+ if(!await checkPassword(input.password,account?.password_hash,env.AUTH_PEPPER))return fail('Contraseña incorrecta.',403)
+ const codes=Array.from({length:6},backupCode)
+ const replacements=await Promise.all(codes.map(async code=>env.DB.prepare('INSERT INTO auth_backup_codes VALUES(?,?,?)').bind(await sha(normalizeBackup(code)),email,Date.now())))
+ await env.DB.batch([env.DB.prepare('DELETE FROM auth_backup_codes WHERE email=?').bind(email),...replacements])
+ return json({codes})
+}
+
 const authCookie=(token,age)=>cookieName+'='+token+'; Path=/; Max-Age='+age+'; Secure; HttpOnly; SameSite=Lax'
 function sessionToken(req){const m=(req.headers.get('cookie')||'').match(/(?:^|;\s*)__Host-encarguito=([a-f0-9]{64})(?:;|$)/);return m?.[1]||''}
 async function getIdentity(req,env){
@@ -48,12 +62,12 @@ function hasFormProof(req,form){
 }
 function loginPage(mode,message='',status=200,retryToken=''){
  const csrf=randomToken()
- const recover=mode==='recover'
- const help=mode==='login'?`<div class="links"><a href="/recover">Activar mi cuenta o recuperar contraseña</a><a href="/activate">Ya tengo un código de activación</a><details><summary>¿Es la primera vez que abres la tienda?</summary><p>Si eres la persona propietaria, usa el correo registrado y el código de instalación de Cloudflare. El equipo entra con su invitación.</p><a href="/setup">Configurar cuenta propietaria</a></details></div>`:'<a href="/login">Volver al inicio de sesión</a>'
- const setup=mode==='setup',activation=mode==='activate',title=recover?'Recuperar acceso':setup?'Configurar cuenta propietaria':activation?'Activar tu acceso':'Acceso al equipo'
+ const recover=mode==='recover',backup=mode==='backup-access'
+ const help=mode==='login'?`<div class="links"><a href="/recover">Activar mi cuenta o recuperar contraseña</a><a href="/backup-access">Usar un código de respaldo</a><a href="/activate">Ya tengo un código de activación</a><details><summary>¿Es la primera vez que abres la tienda?</summary><p>Si eres la persona propietaria, usa el correo registrado y el código de instalación de Cloudflare. El equipo entra con su invitación.</p><a href="/setup">Configurar cuenta propietaria</a></details></div>`:'<a href="/login">Volver al inicio de sesión</a>'
+ const setup=mode==='setup',activation=mode==='activate',title=backup?'Recuperar con código de respaldo':recover?'Recuperar acceso':setup?'Configurar cuenta propietaria':activation?'Activar tu acceso':'Acceso al equipo'
  const validRetry=/^[a-f0-9]{64}$/.test(retryToken)?retryToken:''
- const fields=activation?(validRetry?'<input id="token" name="token" type="hidden" value="'+validRetry+'"><script>if(location.search)history.replaceState(null,"","/activate")</script>':'<div id="activation-code"><label>Código de activación<input id="token" name="token" type="text" value="'+validRetry+'" required autocomplete="off" spellcheck="false" autocapitalize="none" maxlength="64"></label><p>Si el enlace no se abrió correctamente, pega el código privado de tu correo.</p></div><script>const tokenInput=document.getElementById("token");const fragment=location.hash.slice(1);if(/^[a-f0-9]{64}$/.test(fragment))tokenInput.value=fragment;if(/^[a-f0-9]{64}$/.test(tokenInput.value)){tokenInput.type="hidden";document.getElementById("activation-code").hidden=true}</script>'):'<label>Correo electrónico<input name="email" type="email" required autocomplete="username" maxlength="180"></label>'+(setup?'<label>Código de instalación<input name="token" type="password" required autocomplete="off"></label>':'')
- return new Response('<!DOCTYPE html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+' | Tu Encarguito</title><style>body{background:linear-gradient(160deg,#cfedf8,#f4f8fc 58%);font:16px system-ui;color:#14334e;display:grid;place-items:center;min-height:100vh;margin:0;padding:14px;box-sizing:border-box}main{width:min(420px,100%);background:#fff;border-radius:18px;padding:27px;box-sizing:border-box;box-shadow:0 8px 40px #1233}img{width:70px;height:70px;object-fit:contain}h1{font-size:25px;margin:12px 0}label{display:grid;gap:7px;margin:13px 0;font-weight:600}input{font:inherit;padding:12px;border:1px solid #b9cbd7;border-radius:8px;box-sizing:border-box;width:100%}.password-row{position:relative}.password-row input{padding-right:92px}.password-row button{position:absolute;right:5px;top:5px;width:auto;margin:0;padding:8px 9px;font-size:13px;background:#e8eef4;color:#14334e}button{width:100%;border:0;border-radius:8px;background:#113b67;color:white;font:700 16px system-ui;padding:12px;margin-top:10px}a{display:inline-block;color:#235c86;margin-top:15px}p{font-size:14px;line-height:1.5;color:#526978}.error{color:#a42525}.notice{color:#155943;background:#e6f7f0;padding:12px;border-radius:10px}.links{border-top:1px solid #d9e4ef;margin-top:18px}.links a,summary{font-size:14px;line-height:1.4}summary{margin-top:15px;cursor:pointer}a{margin-right:10px}h1{letter-spacing:-.04em}</style><main><img src="/foto/logo" alt="Tu Encarguito"><h1>'+title+'</h1><p>Tu Encarguito USA · Valera</p>'+(message?'<p class="'+(status>=400?'error':'notice')+'" role="alert">'+escapeAuth(message)+'</p>':'')+'<form method="post" action="/'+mode+'"><input type="hidden" name="csrf" value="'+csrf+'">'+fields+(recover?'<p>Usa el correo que la tienda autorizó para tu acceso. El enlace privado vence en 30 minutos y se usa una sola vez.</p><button>Recibir enlace por correo</button>':'<label for="password">Contraseña</label><div class="password-row"><input id="password" name="password" type="password" required '+(setup||activation?'minlength="8" autocomplete="new-password"':'autocomplete="current-password"')+' maxlength="128"><button type="button" id="toggle-password" aria-controls="password" aria-pressed="false">Mostrar</button></div><script>const toggle=document.getElementById("toggle-password"),password=document.getElementById("password");toggle.addEventListener("click",()=>{const show=password.type==="password";password.type=show?"text":"password";toggle.textContent=show?"Ocultar":"Mostrar";toggle.setAttribute("aria-pressed",String(show))});</script>'+(setup||activation?'<p>Elige una contraseña de al menos 8 caracteres.</p>':'')+'<button>'+ (setup?'Configurar cuenta':activation?'Activar acceso':'Iniciar sesión')+'</button>')+'</form>'+help+'<a href="/">Volver a la tienda</a></main></html>',{status,headers:{...shellHeaders,'set-cookie':formCookie(csrf)}})
+ const fields=activation?(validRetry?'<input id="token" name="token" type="hidden" value="'+validRetry+'"><script>if(location.search)history.replaceState(null,"","/activate")</script>':'<div id="activation-code"><label>Código de activación<input id="token" name="token" type="text" value="'+validRetry+'" required autocomplete="off" spellcheck="false" autocapitalize="none" maxlength="64"></label><p>Si el enlace no se abrió correctamente, pega el código privado de tu correo.</p></div><script>const tokenInput=document.getElementById("token");const fragment=location.hash.slice(1);if(/^[a-f0-9]{64}$/.test(fragment))tokenInput.value=fragment;if(/^[a-f0-9]{64}$/.test(tokenInput.value)){tokenInput.type="hidden";document.getElementById("activation-code").hidden=true}</script>'):'<label>Correo electrónico<input name="email" type="email" required autocomplete="username" maxlength="180"></label>'+(setup?'<label>Código de instalación<input name="token" type="password" required autocomplete="off"></label>':backup?'<label>Código de respaldo<input name="token" required autocomplete="off" maxlength="28" spellcheck="false"></label>':'')
+ return new Response('<!DOCTYPE html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+' | Tu Encarguito</title><style>body{background:linear-gradient(160deg,#cfedf8,#f4f8fc 58%);font:16px system-ui;color:#14334e;display:grid;place-items:center;min-height:100vh;margin:0;padding:14px;box-sizing:border-box}main{width:min(420px,100%);background:#fff;border-radius:18px;padding:27px;box-sizing:border-box;box-shadow:0 8px 40px #1233}img{width:70px;height:70px;object-fit:contain}h1{font-size:25px;margin:12px 0}label{display:grid;gap:7px;margin:13px 0;font-weight:600}input{font:inherit;padding:12px;border:1px solid #b9cbd7;border-radius:8px;box-sizing:border-box;width:100%}.password-row{position:relative}.password-row input{padding-right:92px}.password-row button{position:absolute;right:5px;top:5px;width:auto;margin:0;padding:8px 9px;font-size:13px;background:#e8eef4;color:#14334e}button{width:100%;border:0;border-radius:8px;background:#113b67;color:white;font:700 16px system-ui;padding:12px;margin-top:10px}a{display:inline-block;color:#235c86;margin-top:15px}p{font-size:14px;line-height:1.5;color:#526978}.error{color:#a42525}.notice{color:#155943;background:#e6f7f0;padding:12px;border-radius:10px}.links{border-top:1px solid #d9e4ef;margin-top:18px}.links a,summary{font-size:14px;line-height:1.4}summary{margin-top:15px;cursor:pointer}a{margin-right:10px}h1{letter-spacing:-.04em}</style><main><img src="/foto/logo" alt="Tu Encarguito"><h1>'+title+'</h1><p>Tu Encarguito USA · Valera</p>'+(message?'<p class="'+(status>=400?'error':'notice')+'" role="alert">'+escapeAuth(message)+'</p>':'')+'<form method="post" action="/'+mode+'"><input type="hidden" name="csrf" value="'+csrf+'">'+fields+(mode==='login'?'<label style="display:flex;align-items:center;gap:8px;font-size:14px"><input style="width:auto" type="checkbox" name="remember" value="yes">Mantener mi sesión 7 días en este dispositivo</label>':'')+(recover?'<p>Usa el correo que la tienda autorizó para tu acceso. El enlace privado vence en 30 minutos y se usa una sola vez.</p><button>Recibir enlace por correo</button>':'<label for="password">Contraseña</label><div class="password-row"><input id="password" name="password" type="password" required '+(setup||activation||backup?'minlength="8" autocomplete="new-password"':'autocomplete="current-password"')+' maxlength="128"><button type="button" id="toggle-password" aria-controls="password" aria-pressed="false">Mostrar</button></div><script>const toggle=document.getElementById("toggle-password"),password=document.getElementById("password");toggle.addEventListener("click",()=>{const show=password.type==="password";password.type=show?"text":"password";toggle.textContent=show?"Ocultar":"Mostrar";toggle.setAttribute("aria-pressed",String(show))});</script>'+(setup||activation?'<p>Elige una contraseña de al menos 8 caracteres.</p>':'')+'<button>'+ (setup?'Configurar cuenta':activation?'Activar acceso':'Iniciar sesión')+'</button>')+'</form>'+help+'<a href="/">Volver a la tienda</a></main></html>',{status,headers:{...shellHeaders,'set-cookie':formCookie(csrf)}})
 }
 const redirectAuth=(path,cookie)=>new Response(null,{status:303,headers:{location:path,'cache-control':'no-store',...(cookie?{'set-cookie':cookie}:{})}})
 async function authRoutes(req,env,url){
@@ -62,7 +76,7 @@ async function authRoutes(req,env,url){
   const token=sessionToken(req);if(token)await db.prepare('DELETE FROM auth_sessions WHERE token_hash=?').bind(await sha(token)).run()
   return redirectAuth('/login',authCookie('',0))
  }
- if(!['/login','/setup','/activate','/recover'].includes(path))return null
+ if(!['/login','/setup','/activate','/recover','/backup-access'].includes(path))return null
  if(req.method==='GET'){
   if(mode==='activate'&&url.searchParams.has('key')){
    const key=url.searchParams.get('key')||''
@@ -111,6 +125,23 @@ async function authRoutes(req,env,url){
   if(!r.meta.changes)return loginPage(mode,'La cuenta ya está configurada.',409)
   return redirectAuth('/login')
  }
+ if(mode==='backup-access'){
+  const code=normalizeBackup(token)
+  const invalid=()=>loginPage(mode,'Correo o código inválido, o el código ya se usó.',403)
+  if(!/^[A-F0-9]{24}$/.test(code)||!await permitted(email,env))return invalid()
+  const hash=await sha(code)
+  const match=await db.prepare('SELECT email FROM auth_backup_codes WHERE token_hash=? AND email=?').bind(hash,email).first()
+  if(!match)return invalid()
+  const passwordHash=await passHash(pass,env.AUTH_PEPPER)
+  const claimed=await db.prepare('DELETE FROM auth_backup_codes WHERE token_hash=? AND email=? RETURNING email').bind(hash,email).first()
+  if(!claimed)return invalid()
+  await db.batch([
+   db.prepare('UPDATE auth_accounts SET password_hash=? WHERE email=?').bind(passwordHash,email),
+   db.prepare('DELETE FROM auth_sessions WHERE email=?').bind(email),
+   db.prepare('DELETE FROM auth_invites WHERE email=?').bind(email),
+  ])
+  return redirectAuth('/login')
+ }
  if(mode==='activate'){
   if(!/^[a-f0-9]{64}$/.test(token))return loginPage(mode,'Enlace no válido o vencido.',403)
   const h=await sha(token),invite=await db.prepare('SELECT email FROM auth_invites WHERE token_hash=? AND expires>?').bind(h,Date.now()).first()
@@ -118,7 +149,7 @@ async function authRoutes(req,env,url){
   const passwordHash=await passHash(pass,env.AUTH_PEPPER)
   const claimed=await db.prepare('DELETE FROM auth_invites WHERE token_hash=? AND expires>? RETURNING email').bind(h,Date.now()).first()
   if(!claimed)return loginPage(mode,'El enlace ya fue utilizado.',403)
-  await db.batch([db.prepare('INSERT INTO auth_accounts VALUES(?,?) ON CONFLICT(email) DO UPDATE SET password_hash=excluded.password_hash').bind(claimed.email,passwordHash),db.prepare('DELETE FROM auth_sessions WHERE email=?').bind(claimed.email)])
+  await db.batch([db.prepare('INSERT INTO auth_accounts VALUES(?,?) ON CONFLICT(email) DO UPDATE SET password_hash=excluded.password_hash').bind(claimed.email,passwordHash),db.prepare('DELETE FROM auth_sessions WHERE email=?').bind(claimed.email),db.prepare('DELETE FROM auth_backup_codes WHERE email=?').bind(claimed.email)])
   const secret=randomToken()
   await db.prepare('INSERT INTO auth_sessions VALUES(?,?,?)').bind(await sha(secret),claimed.email,Date.now()+12*3600000).run()
   return redirectAuth('/admin',authCookie(secret,12*3600))
@@ -126,9 +157,9 @@ async function authRoutes(req,env,url){
  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)||email.length>180)return loginPage(mode,'Correo o contraseña incorrectos.',403)
  const account=await db.prepare('SELECT password_hash FROM auth_accounts WHERE email=?').bind(email).first()
  if(!await checkPassword(pass,account?.password_hash,env.AUTH_PEPPER)||!await permitted(email,env))return loginPage(mode,'Correo o contraseña incorrectos.',403)
- const secret=randomToken()
- await db.batch([db.prepare('DELETE FROM auth_sessions WHERE expires<=?').bind(Date.now()),db.prepare('INSERT INTO auth_sessions VALUES(?,?,?)').bind(await sha(secret),email,Date.now()+12*3600000),db.prepare('DELETE FROM auth_attempts WHERE expires<=?').bind(Date.now())])
- return redirectAuth('/admin',authCookie(secret,12*3600))
+ const secret=randomToken(),age=sessionSeconds(form.get('remember')==='yes')
+ await db.batch([db.prepare('DELETE FROM auth_sessions WHERE expires<=?').bind(Date.now()),db.prepare('INSERT INTO auth_sessions VALUES(?,?,?)').bind(await sha(secret),email,Date.now()+age*1000),db.prepare('DELETE FROM auth_attempts WHERE expires<=?').bind(Date.now())])
+ return redirectAuth('/admin',authCookie(secret,age))
 }
 async function makeInvite(env,who,origin){
  if(!await permitted(who,env))throw Error('Registra primero al empleado en Usuarios y roles.')

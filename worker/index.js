@@ -96,6 +96,7 @@ async function generateReport(question,room,db,rows,now){
 const storeHandler={async fetch(request,env,ctx){
  const url=new URL(request.url), path=url.pathname, db=env.DB
  if(['GET','HEAD'].includes(request.method)){
+  if(path==='/scanner.js')return env.ASSETS.fetch(new Request(url,{method:request.method}))
   if(path==='/admin-sw.js')return new Response((await env.ASSETS.fetch(request)).body,{headers:{'content-type':'text/javascript; charset=utf-8','cache-control':'no-cache','service-worker-allowed':'/'}})
   if(/^\/media\/(solo4|runfalcon)\.mp4$/.test(path))return env.ASSETS.fetch(request)
   if(path==='/manifest.webmanifest')return new Response(JSON.stringify({id:url.searchParams.has('admin')?'/admin':'/',name:url.searchParams.has('admin')?'Tu Encarguito Admin':'Tu Encarguito',short_name:'Tu Encarguito',description:'Tu Encarguito USA · Valera',lang:'es-VE',start_url:url.searchParams.has('admin')?'/admin':'/',scope:'/',display:'standalone',background_color:'#f3f5f8',theme_color:'#f3f5f8',icons:[192,512].map(n=>({src:'/app-icon-'+n+'.png?v=2',sizes:n+'x'+n,type:'image/png',purpose:'any'}))}),{headers:{'content-type':'application/manifest+json;charset=utf-8','cache-control':'public,max-age=300'}})
@@ -109,6 +110,10 @@ const storeHandler={async fetch(request,env,ctx){
  const owner=!!email&&owners.includes(email)
  const role=owner?'owner':email&&!path.startsWith('/foto/')?(await db.prepare('SELECT role FROM staff WHERE email=?').bind(email).first())?.role||'':''
  const admin=['owner','manager','cashier'].includes(role),support=owner||role==='manager'
+ if(path==='/api/admin-backup-codes'){
+  if(!admin||request.method!=='POST'||request.headers.get('origin')!==url.origin||request.headers.get('content-type')!=='application/json')return fail('Acceso restringido.',403)
+  return createBackupCodes(request,env,email)
+ }
  if(path.startsWith('/api/admin-push/'))return adminPushRoute(request,env,url,role,email)
  if(path.startsWith('/api/shop/'))return commerceRoute(request,env,url,{owner,email},ctx)
  const visitor=request.headers.get('x-visitor')||''
@@ -206,7 +211,7 @@ const storeHandler={async fetch(request,env,ctx){
   }
   if(path==='/admin'&&!email)return Response.redirect(new URL('/login',url),302)
   if(path==='/admin'&&!admin)return new Response('Acceso reservado al equipo. Inicia sesión con el correo registrado por la tienda.',{status:403})
-  if(path==='/'||path==='/admin')return new Response(path==='/'?await storefront(db).catch(()=>page.replace('<!--seo-home-meta-->',seoHomeMeta)):page.replace('/manifest.webmanifest','/manifest.webmanifest?admin=1').replace('<!--seo-home-meta-->','<title>Administración · Tu Encarguito USA</title><meta name="robots" content="noindex,nofollow">'),{headers:{'content-type':'text/html;charset=utf-8','cache-control':'private,no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff',"content-security-policy":"default-src 'self'; script-src 'unsafe-inline' https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js; style-src 'unsafe-inline'; img-src 'self' https: data:; object-src 'none'; base-uri 'none'; form-action 'self'"}})
+  if(path==='/'||path==='/admin')return new Response(path==='/'?await storefront(db).catch(()=>page.replace('<!--seo-home-meta-->',seoHomeMeta)):page.replace('/manifest.webmanifest','/manifest.webmanifest?admin=1').replace('<!--seo-home-meta-->','<title>Administración · Tu Encarguito USA</title><meta name="robots" content="noindex,nofollow">'),{headers:{'content-type':'text/html;charset=utf-8','cache-control':'private,no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff',"content-security-policy":"default-src 'self'; script-src 'self' 'unsafe-inline'/npm/@zxing/library@0.21.3/umd/index.min.js; style-src 'unsafe-inline'; img-src 'self' https: data:; object-src 'none'; base-uri 'none'; form-action 'self'"}})
   if(path==='/api/catalog'){
    const items=[...(await inventory(db)).values()]
    return json({admin,role:role||'',items:owner?items:items.map(({cost,rev,stock,barcode,...x})=>admin?{...x,rev,stock,barcode}:{...x,stock:stock===null?null:Math.min(stock,1)})})
@@ -292,7 +297,7 @@ const storeHandler={async fetch(request,env,ctx){
  if(path==='/api/team'&&owner){
   const who=String(a.email||'').trim().toLowerCase()
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(who)||who.length>180||owners.includes(who))return fail('Indica otro correo válido.')
-  if(a.role==='remove')await db.batch([db.prepare('DELETE FROM staff WHERE email=?').bind(who),db.prepare('DELETE FROM auth_sessions WHERE email=?').bind(who),db.prepare('DELETE FROM auth_invites WHERE email=?').bind(who),db.prepare('DELETE FROM auth_accounts WHERE email=?').bind(who)])
+  if(a.role==='remove')await db.batch([db.prepare('DELETE FROM staff WHERE email=?').bind(who),db.prepare('DELETE FROM auth_sessions WHERE email=?').bind(who),db.prepare('DELETE FROM auth_invites WHERE email=?').bind(who),db.prepare('DELETE FROM auth_backup_codes WHERE email=?').bind(who),db.prepare('DELETE FROM auth_accounts WHERE email=?').bind(who)])
   else if(['manager','cashier'].includes(a.role))await db.prepare('INSERT INTO staff VALUES(?,?) ON CONFLICT(email) DO UPDATE SET role=excluded.role').bind(who,a.role).run()
   else return fail()
   return json({ok:true})

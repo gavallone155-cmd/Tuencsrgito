@@ -227,8 +227,20 @@ body:not(.dash) .search{min-width:0;border-radius:24px}
 #imageZoom[aria-pressed=true]:after{content:'Reducir'}
 #imageZoom[aria-pressed=true] #mainphoto{width:100%;max-width:100%;height:auto;max-height:none;aspect-ratio:auto;object-fit:contain}
 
-.category-shelf{margin:22px 0}.shelf-title{display:flex;align-items:center;justify-content:space-between;gap:8px}.shelf-title h2{font-size:1.35rem}.shelf-title>div{display:flex;align-items:center;gap:6px}.shelf-arrow{border:1px solid var(--line);border-radius:100%;width:32px;height:32px;background:white;color:var(--blue);font-size:22px}.shelf-track{display:grid;grid-auto-flow:column;grid-auto-columns:clamp(145px,36vw,214px);gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:5px 0 14px}.shelf-track>.tile{scroll-snap-align:start;min-width:0}.shelf-track .tile .picture{height:auto;aspect-ratio:1}.shelf-track .tile .info{padding:10px 12px 14px}.shelf-track .tile .item{display:block;width:100%}.shelf-track .tile .item b{min-height:2.45em}.shelf-track .tile .mobileadd .add{background:#103f69;color:#fff}.dash #sidebar{background:var(--blue)}.dash .dashcta,.dash .navbtn.selected{background:#184777;color:white}.web-order{padding:14px 0;border-bottom:1px solid var(--line)}.web-order:last-child{border-bottom:0}.scan-fields input{flex:1;min-width:140px}#scanVideo{width:100%;max-height:280px;border-radius:12px}
-.push-controls{display:grid;gap:6px;padding:10px 8px}.push-controls button{min-height:40px;border-radius:10px;background:#edf7ff;color:#10375e;font-weight:700}.push-controls small{color:#e1effb;line-height:1.3}</style>
+#categoryRails.wrap{width:100%}
+.category-shelf{margin:20px 0 24px;padding:15px 14px 3px;background:#eef2f7;border-radius:18px}
+.shelf-title{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}.shelf-title h2{font-size:clamp(18px,5vw,24px);letter-spacing:-.035em}.shelf-title>div{display:flex;align-items:center;gap:6px}.shelf-title .text{white-space:nowrap;font-size:12px;color:#164c81}
+.shelf-arrow{border:1px solid #dce5ef;border-radius:100%;width:34px;height:34px;background:#fff;color:var(--blue);font-size:22px;line-height:1}
+.shelf-track{display:grid;grid-auto-flow:column;grid-auto-columns:clamp(151px,42vw,214px);gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:1px 1px 12px;scrollbar-width:thin;scrollbar-color:#c2cfdd transparent}
+.shelf-card{scroll-snap-align:start;display:grid;grid-template-rows:auto 1fr;min-width:0;border:1px solid #dce4ee;background:#fff;border-radius:15px;overflow:hidden}
+.shelf-photo{display:block;position:relative;width:100%;aspect-ratio:1/1;background:#f8f9fb;padding:6px;overflow:hidden}.shelf-photo img{display:block;width:100%;height:100%;object-fit:contain;border-radius:8px}
+.shelf-discount{position:absolute;left:9px;top:9px;background:#9c1934;color:#fff;border-radius:6px;padding:4px 6px;font-size:12px;font-weight:700}
+.shelf-copy{display:grid;grid-template-rows:1fr auto;gap:8px;padding:9px 10px 10px}.shelf-name{text-align:left;font-size:14px;font-weight:650;line-height:1.25;color:#102d50;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;align-self:start;min-height:2.5em}
+.shelf-footer{display:flex;align-items:center;justify-content:space-between;gap:5px}.shelf-footer .price{font-size:18px;color:#082b53;white-space:nowrap}.shelf-footer del{display:block;color:#5b6a7e;font-size:12px}
+.shelf-add{flex:0 0 36px;height:36px;border-radius:12px;background:#133e69;color:#fff;font-size:22px;line-height:1}.shelf-card button:focus-visible{outline:2px solid #1763a6;outline-offset:-3px}
+@media(max-width:540px){.category-shelf{padding-inline:9px}.shelf-track{grid-auto-columns:clamp(132px,40vw,179px);gap:8px}.shelf-arrow{width:32px;height:32px}.shelf-title>div{gap:4px}}
+.dash #sidebar{background:var(--blue)}.dash .dashcta,.dash .navbtn.selected{background:#184777;color:white}.web-order{padding:14px 0;border-bottom:1px solid var(--line)}.web-order:last-child{border-bottom:0}.scan-fields input{flex:1;min-width:140px}#scanVideo{width:100%;max-height:280px;border-radius:12px}
+.push-controls{flex:1 1 100%;display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:4px 0}.push-controls button{min-height:40px;border:1px solid #c4d6e7;padding:8px 11px;border-radius:10px;background:#edf5fb;color:#10375e;font-weight:700;font-size:13px}.push-controls small{color:#3e5973;line-height:1.3;font-size:13px}</style>
 <div class="bar"><span data-icon="pin"></span>Valera · Retira en el C.C. Lameda, local 10</div>
 <header class="wrap"><a class="logo" href="/"><i></i><div>Tu Encarguito</div></a>
 <label class="search"><span data-icon="search"></span><input id="q" type="search" placeholder="Busca productos, marcas o tallas" aria-label="Buscar productos"><button type="button" aria-label="Buscar" data-action="search" data-icon="search"></button></label>
@@ -272,16 +284,14 @@ async function api(url,obj){
  const headers={'Content-Type':'application/json'}
  if(url==='chat')headers['x-visitor']=visitor
  const res=await fetch('/api/'+url,{method:obj?'POST':'GET',headers,body:obj?JSON.stringify(obj):undefined,cache:'no-store'})
- if(admin&&res.status===403&&['inbox','sale','team','product','stock'].includes(url)){location.replace('/admin');throw Error('Actualizando permisos')}
  const a=await res.json()
- if(admin&&res.status===404&&['inbox','team','sales'].includes(url)){location.replace('/admin');throw Error('Actualizando permisos')}
  if(!res.ok)throw Error(a.error||'No se pudo completar la operación.')
  return a
 }
 async function load(){
  try{
  const r=await api('catalog')
- if(admin&&!r.admin)throw Error()
+ if(admin&&!r.admin){$('loading').hidden=false;$('loading').innerHTML='<p>La sesión del administrador venció.</p><a class="dashcta" href="/admin">Volver a iniciar sesión</a>';return}
  setupTeam(r);all=r.items;filters();map=Object.fromEntries(all.map(x=>[x.id,x]))
  $('adminlink').hidden=false
  $('panel').hidden=!admin;$('bagtitle').textContent=admin?'Caja':'Mi bolsa'
@@ -445,6 +455,29 @@ function edit(x){
  }catch(err){$('error').textContent=err.message;b.disabled=false}
  }
 }
+function showBackupCodes(){
+ modal('Códigos de respaldo','<form class="stack" id="backupForm"><p>Guárdalos en un lugar privado. Cada código se usa una vez. Generar nuevos códigos cancela los anteriores.</p><label>Contraseña actual<input type="password" required name="password" autocomplete="current-password"></label><button class="dashcta">Generar 6 códigos</button></form>')
+ $('backupForm').onsubmit=async event=>{
+  event.preventDefault()
+  const form=event.currentTarget,submit=event.submitter
+  submit.disabled=true
+  try{
+   const result=await api('admin-backup-codes',{password:new FormData(form).get('password')})
+   modal('Guarda tus códigos','<p>Esta es la única vez que se muestran. Úsalos en «Usar un código de respaldo» si pierdes tu clave.</p><pre>'+result.codes.map(esc).join('\n')+'</pre>'+button('close','','Listo','dashcta'))
+  }catch(error){$('error').textContent=error.message;submit.disabled=false}
+ }
+}
+function stockEditor(id){
+ const item=map[id]
+ if(!item)return
+ modal(item.n,'<form class="stack" id="updateStock"><p>Existencias actuales: <b>'+esc(item.stock??'Por confirmar')+'</b></p><label>Unidades disponibles<input type="number" inputmode="numeric" min="0" max="100000" value="'+(item.stock??'')+'" required></label><button class="btn">Guardar existencias</button></form>')
+ $('updateStock').onsubmit=async e=>{
+  e.preventDefault()
+  const submit=e.submitter;submit.disabled=true
+  try{await api('stock',{id,rev:item.rev,stock:Number(e.target.elements[0].value)});dlg.close();await load();toast('Existencias actualizadas')}
+  catch(err){$('error').textContent=err.message;submit.disabled=false}
+ }
+}
 async function historyView(){
  modal('Últimas ventas','<p>Consultando ventas…</p>')
  const data=await api('sales')
@@ -461,7 +494,9 @@ document.addEventListener('click',async e=>{
  if(a==='shop-logout'){await api('shop/logout',{});return await showCustomerAccount()}
  if(a==='shop-checkout'){if(delivery){toast('Para envío, consulta por WhatsApp. La compra web está disponible para retiro.');return}return await shopCheckout()}
  if(a==='web-confirm'||a==='web-reject'){await api('shop/review',{id,status:a==='web-confirm'?'confirmed':'rejected'});return await onlineOrders()}
- if(a==='scan-pos')return scanPOS()
+ if(a==='backup-codes'&&admin)return showBackupCodes()
+ if(a==='scan-pos'&&admin)return scanPOS()
+ if(a==='scan-stock'&&(owner||role==='manager'))return scanInventory()
  if(a==='labels')return printLabels(id?[map[id]]:all.filter(x=>!cat||x.c===categories[cat]))
  if(a==='shelf-prev'||a==='shelf-next'){const shelf=e.target.closest('.category-shelf').querySelector('.shelf-track');shelf.scrollBy({left:shelf.clientWidth*(a==='shelf-next'?1:-1),behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});return}
  if(a==='dashnav')return switchDash(id)
@@ -487,11 +522,7 @@ document.addEventListener('click',async e=>{
  if(a==='team'&&owner)return await teamView()
  if(a==='report'&&owner)return await report()
  if(a==='copyadmin'){await navigator.clipboard.writeText(location.origin+'/admin');b.textContent='Enlace copiado';return}
- if(a==='stock'){
- const x=map[id]
- modal(x.n,'<form class="stack" id="updateStock"><label>Unidades disponibles<input type="number" min="0" max="100000" value="'+(x.stock??'')+'" required></label><button class="btn">Guardar existencias</button></form>')
- $('updateStock').onsubmit=async e=>{e.preventDefault();try{await api('stock',{id,rev:x.rev,stock:Number(e.target.elements[0].value)});dlg.close();await load()}catch(err){$('error').textContent=err.message}}
- return}
+ if(a==='stock'&&(owner||role==='manager'))return stockEditor(id)
  if(a==='close')return dlg.close()
  if(a==='retry')return load()
  if(a==='brand'){b.blur();reset();$('brand').value=id;render();$('shop').scrollIntoView();return}
@@ -737,8 +768,9 @@ function buildDash(){
  side.querySelector('.menu-search input').oninput=e=>{const q=norm(e.target.value);for(const group of side.querySelectorAll('.menugroup')){let any=false;for(const b of group.querySelectorAll('.navbtn')){b.hidden=!norm(b.textContent).includes(q);if(!b.hidden)any=true}group.hidden=!any;if(any&&q)group.open=true}}
 
  document.body.append(side)
- installAdminNotifications(side)
  main.insertAdjacentHTML('afterbegin','<button id="openMenu" aria-label="Abrir menú">☰ <span>Menú</span></button><div id="dashhead"><div><h1 id="dashTitle"></h1><p id="dashSub"></p><div id="dashLinks"><a href="/">Ver tienda</a><a href="/logout">Cerrar sesión</a></div></div><input id="dashMonth" type="month" aria-label="Mes de consulta" hidden></div><div id="dashcontent"></div>')
+ $('dashhead').insertAdjacentHTML('beforeend',button('backup-codes','','Códigos de respaldo','dashghost'))
+ installAdminNotifications($('dashhead'))
  $('openMenu').onclick=()=>document.body.classList.toggle('menu-open')
  const month=$('dashMonth')
  month.value=monthValue=localDay().slice(0,7)
@@ -773,7 +805,8 @@ function switchDash(k){
  $('dashSearch').append($('q'))
  }
  $('dashSearch').querySelectorAll('button').forEach(b=>b.remove())
- const action=(k==='pos'?button('scan-pos','','Escanear','dashcta')+button('receipts','','Comprobantes','dashghost')+button('bag','','Cobrar','dashcta'):owner?button('new','','Nuevo producto','dashcta')+button('export','','Exportar CSV','dashghost')+button('labels','','Imprimir etiquetas','dashghost'):'')
+ const canUpdate=owner||role==='manager'
+ const action=k==='pos'?button('scan-pos','','Escanear','dashcta')+button('receipts','','Comprobantes','dashghost')+button('bag','','Cobrar','dashcta'):(canUpdate?button('scan-stock','','Escanear inventario','dashghost'):'')+(owner?button('new','','Nuevo producto','dashcta')+button('export','','Exportar CSV','dashghost')+button('labels','','Imprimir etiquetas','dashghost'):'')
  $('dashSearch').insertAdjacentHTML('beforeend',action)
  $('q').placeholder='Buscar nombre, marca o talla'
  $('shop').classList.toggle('pos-mode',k==='pos')

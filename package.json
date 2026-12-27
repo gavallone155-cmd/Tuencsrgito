@@ -35,6 +35,7 @@
     }
   },
   "dependencies": {
-    "@block65/webcrypto-web-push": "2.0.0"
+    "@block65/webcrypto-web-push": "2.0.0",
+    "@zxing/library": "0.21.3"
   }
 }

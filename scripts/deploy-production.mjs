@@ -48,6 +48,12 @@ if (!schema.every(statement => statement.success)) {
   throw new Error('Aplica las migraciones 0007 y 0008 de la tienda antes de publicar.');
 }
 
+await request(`/d1/database/${database.id}/query`, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ sql: await readFile('drizzle/0009_access_recovery.sql', 'utf8') }),
+});
+
 const manifest = {};
 const filesByHash = new Map();
 for (const entry of await readdir(assetsDirectory, { recursive: true, withFileTypes: true })) {

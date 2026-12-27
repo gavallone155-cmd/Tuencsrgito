@@ -3,6 +3,13 @@ const codeOf=item=>'TE-'+item.id.replaceAll('-','').slice(0,12).toUpperCase()
 const scannedKey=value=>{const code=String(value??'').trim().toUpperCase();return /^\d{8,14}$/.test(code)?code.replace(/^0+(?=\d)/,''):code}
 const findCode=code=>{const value=scannedKey(code);return value?all.find(item=>codeOf(item)===value||scannedKey(item.barcode)===value):null}
 
+function shelfCard(item){
+ const reduction=item.promo?Math.round((1-item.promo/item.p)*100):0
+ return '<article class="shelf-card">'+
+  button('detail',item.id,'Ver '+item.n,'shelf-photo',photo(item)+(reduction>0?'<span class="shelf-discount">−'+reduction+'%</span>':''))+
+  '<div class="shelf-copy">'+button('detail',item.id,item.n,'shelf-name')+
+  '<div class="shelf-footer"><span>'+amount(item)+'</span>'+button('add',item.id,'Añadir '+item.n+' a mi bolsa','shelf-add','+')+'</div></div></article>'
+}
 function renderRails(list){
  const region=$('categoryRails')
  const show=!admin&&!cat&&!onlyFav&&!$('q').value.trim()&&$('sort').value==='rank'&&!['brand','size','budget'].some(id=>$(id).value)
@@ -12,7 +19,7 @@ function renderRails(list){
  region.innerHTML=groups.map(([title,keep,target])=>{
   const products=list.filter(keep).slice(0,10)
   if(!products.length)return ''
-  return '<section class="category-shelf"><div class="shelf-title"><h2>'+title+'</h2><div>'+button('cat',categories.indexOf(target),'Ver categoría','text')+button('shelf-prev','','Anterior','shelf-arrow','‹')+button('shelf-next','','Siguiente','shelf-arrow','›')+'</div></div><div class="shelf-track" tabindex="0" aria-label="'+title+'">'+products.map(storefrontTile).join('')+'</div></section>'
+  return '<section class="category-shelf"><div class="shelf-title"><h2>'+title+'</h2><div>'+button('cat',categories.indexOf(target),'Ver categoría','text')+button('shelf-prev','','Anterior','shelf-arrow','‹')+button('shelf-next','','Siguiente','shelf-arrow','›')+'</div></div><div class="shelf-track" tabindex="0" aria-label="'+title+'">'+products.map(shelfCard).join('')+'</div></section>'
  }).join('')
 }
 
@@ -84,7 +91,7 @@ function scannerFields(){
  return '<div class="row scan-fields"><input id="scanValue" aria-label="Código de barras" placeholder="Escanea o escribe el código" autocomplete="off"><button type="button" id="scanApply" class="dashghost">Agregar</button><button type="button" id="scanCamera" class="dashghost">Usar cámara</button></div><video id="scanVideo" playsinline muted hidden></video><small id="scanStatus" aria-live="polite"></small><div id="claimBarcode" hidden></div>'
 }
 let scannerLibrary
-function bindScanner(accept){
+function bindScanner(accept,success='agregado.') {
  const input=$('scanValue'),status=$('scanStatus'),video=$('scanVideo'),camera=$('scanCamera')
  const claim=$('claimBarcode')
  const submit=value=>{
@@ -112,7 +119,8 @@ function bindScanner(accept){
    }
    draw();$('claimSearch').focus();return
   }
-  status.textContent=accept(item)?item.n+' agregado.':'Revisa las existencias.';input.value='';input.focus()
+  const accepted=accept(item)
+  if(status.isConnected){status.textContent=accepted?item.n+' '+success:'Revisa las existencias.';input.value='';input.focus()}
  }
  input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();submit(input.value)}}
  $('scanApply').onclick=()=>submit(input.value)
@@ -123,8 +131,7 @@ function bindScanner(accept){
   try{
    if(!window.ZXing){
     await (scannerLibrary??=new Promise((resolve,reject)=>{const script=document.createElement('script')
-     script.src='https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js'
-     script.integrity='sha384-BzBxP10ZE72aitqj5UMmUsbKFliP/DZqA8Wq+BNNhlIJDGoEd1tpkMYXOg9+n6sB';script.crossOrigin='anonymous'
+     script.src='/scanner.js?v=1'
      script.onload=resolve;script.onerror=reject;document.head.append(script)
     }).catch(error=>{scannerLibrary=null;throw error}))
    }
@@ -146,6 +153,12 @@ function bindScanner(accept){
 function scanPOS(){
  modal('Escanear para caja',scannerFields()+button('bag','','Ver caja','dashcta'))
  bindScanner(item=>change(item.id,1))
+ $('scanValue').focus()
+}
+function scanInventory(){
+ modal('Buscar producto por código',scannerFields())
+ $('scanApply').textContent='Buscar'
+ bindScanner(item=>{stopScan();stockEditor(item.id);return true},'encontrado.')
  $('scanValue').focus()
 }
 const code39={'0':52,'1':289,'2':97,'3':352,'4':49,'5':304,'6':112,'7':37,'8':292,'9':100,A:265,B:73,C:328,D:25,E:280,F:88,T:19,'-':133,'*':148}
