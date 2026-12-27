@@ -243,7 +243,12 @@ const badActivation=await authPost('/activate',{token:oneTime,password:'1234567'
 assert.equal(badActivation.status,400)
 const retryHTML=await badActivation.text()
 assert.ok(retryHTML.includes(oneTime));assert.ok(retryHTML.includes('toggle-password'))
-const activated=await authPost('/activate',{token:oneTime,password:pwd},'127.0.0.2')
+const formNonce=retryHTML.match(/name="csrf" value="([a-f0-9]{64})"/)[1]
+const proofCookie=badActivation.headers.get('set-cookie').split(';')[0]
+const safariPost=(origin,csrf,cookie)=>worker.fetch(new Request('https://test.invalid/activate',{method:'POST',headers:{origin,'cookie':cookie,'content-type':'application/x-www-form-urlencoded','CF-Connecting-IP':'127.0.0.2'},body:new URLSearchParams({token:oneTime,password:pwd,csrf})}),env)
+assert.equal((await safariPost('https://foreign.invalid',formNonce,proofCookie)).status,403)
+assert.equal((await safariPost('null','wrong',proofCookie)).status,403)
+const activated=await safariPost('null',formNonce,proofCookie)
 assert.equal(activated.status,303);assert.equal(activated.headers.get('location'),'/admin');assert.match(activated.headers.get('set-cookie'),/Secure; HttpOnly; SameSite=Lax/)
 assert.equal((await authPost('/activate',{token:oneTime,password:pwd},'127.0.0.2')).status,403)
 assert.equal((await authPost('/login',{email:'sister@example.invalid',password:pwd},'127.0.0.2')).status,303)
