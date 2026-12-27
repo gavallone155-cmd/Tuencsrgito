@@ -1,6 +1,13 @@
 const shopCookie=(token,age)=>'__Host-encarguito-shop='+token+'; Path=/; Max-Age='+age+'; Secure; HttpOnly; SameSite=Lax'
 const shopEmail=value=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value)&&value.length<=180
 const shopName=value=>typeof value==='string'&&value.trim().length>0&&value.trim().length<=70
+const storeDefaults={tradeName:'Tu Encarguito USA',legalName:'',rif:'',address:'C.C. Lameda, local 10 · Valera, Trujillo',phone:'+58 412-5102502',email:''}
+const storeFieldLengths={tradeName:120,legalName:180,rif:20,address:250,phone:36,email:180}
+async function storeProfile(db){
+ const row=await db.prepare("SELECT value FROM shop_settings WHERE key='store_profile'").first()
+ return row?{...storeDefaults,...JSON.parse(row.value)}:{...storeDefaults}
+}
+
 
 function shopProof(value){
  if(typeof value!=='string'||value.length>950000)return null
@@ -16,6 +23,11 @@ function shopProof(value){
 async function commerceRoute(request,env,url,staff,ctx){
  const path=url.pathname.slice('/api/shop/'.length),db=env.DB
  if(request.method==='GET'&&path==='config')return json({zelle:(await db.prepare("SELECT value FROM shop_settings WHERE key='zelle'").first())?.value??env.STORE_ZELLE??''})
+ if(request.method==='GET'&&path==='store-profile'){
+  if(!staff.owner)return fail('Acceso restringido.',403)
+  const zelle=(await db.prepare("SELECT value FROM shop_settings WHERE key='zelle'").first())?.value??env.STORE_ZELLE??''
+  return json({profile:await storeProfile(db),zelle})
+ }
  if(request.method==='GET'&&path==='review'){
   if(!staff.owner)return fail('Solo administración puede revisar pagos.',403)
   return json((await db.prepare('SELECT id,created,email,name,method,status,total_cents,items,proof IS NOT NULL AS has_proof FROM shop_orders ORDER BY created DESC LIMIT 200').all()).results)
@@ -47,6 +59,30 @@ async function commerceRoute(request,env,url,staff,ctx){
  let a
  try{a=JSON.parse(await new Blob(chunks).text())}catch{return fail()}
  if(!a||typeof a!=='object')return fail()
+ if(path==='store-profile'){
+  if(!staff.owner)return fail('Acceso restringido.',403)
+  const profile={}
+  for(const [field,limit] of Object.entries(storeFieldLengths)){
+   if(typeof a[field]!=='string'||a[field].trim().length>limit)return fail('Revisa los datos de la tienda.')
+   profile[field]=a[field].trim()
+  }
+  if(!profile.tradeName)return fail('Escribe el nombre comercial.')
+  if(profile.email&&!shopEmail(profile.email))return fail('Revisa el correo de la tienda.')
+  if(profile.phone&&!/^[+\d().\s-]{6,36}$/.test(profile.phone))return fail('Revisa el número de contacto.')
+  if(profile.rif){
+   const rif=profile.rif.toUpperCase().replace(/[\s-]/g,'')
+   if(!/^[VEJGPC]\d{9}$/.test(rif))return fail('Escribe el RIF con su letra y 9 números, por ejemplo J-12345678-9.')
+   profile.rif=rif[0]+'-'+rif.slice(1,9)+'-'+rif[9]
+  }
+  if(typeof a.zelle!=='string'||a.zelle.trim().length>180)return fail('Revisa los datos de Zelle.')
+  const setting=db.prepare('INSERT INTO shop_settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
+  // Prepare separate statements so both values can be committed together.
+  await db.batch([
+   setting.bind('store_profile',JSON.stringify(profile)),
+   db.prepare("INSERT INTO shop_settings VALUES('zelle',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(a.zelle.trim())
+  ])
+  return json({profile,zelle:a.zelle.trim()})
+ }
  if(path==='config'){
   if(!staff.owner)return fail('Acceso restringido.',403)
   if(typeof a.zelle!=='string'||a.zelle.trim().length>180)return fail('Revisa los datos de Zelle.')

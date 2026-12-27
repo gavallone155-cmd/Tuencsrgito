@@ -389,7 +389,7 @@ const storeHandler={async fetch(request,env,ctx){
   const cash=a.method.startsWith('Efectivo')
   const received=p.received==null?due:Number(p.received)
   if(cash&&(!Number.isFinite(received)||received<due||received>1e12||Math.abs(received*100-Math.round(received*100))>.001))return fail('El efectivo recibido debe cubrir el total.')
-  const payment={currency,rate,...rateInfo,reference,received:cash?received:null,change:cash?Math.round((received-due)*100)/100:null,amount:due}
+  const payment={currency,rate,...rateInfo,reference,store:await storeProfile(db),received:cash?received:null,change:cash?Math.round((received-due)*100)/100:null,amount:due}
   if(customer&&!customer.id&&(customer.document||customer.phone)){
    const knownCustomer=await db.prepare("SELECT id FROM customers WHERE (document<>'' AND document=?) OR (phone<>'' AND phone=?) LIMIT 1").bind(customer.document,customer.phone).first()
    customer.id=knownCustomer?.id||crypto.randomUUID()

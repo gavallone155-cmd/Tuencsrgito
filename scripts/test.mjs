@@ -474,3 +474,20 @@ try{
  assert.equal((await pushPost('admin-push/unsubscribe',{endpoint:device.endpoint})).status,200)
 }finally{globalThis.fetch=pushFetch}
 console.log('OK: admin service worker, permission checks and Web Push transport on chat and checkout')
+
+const business={tradeName:'Tu Encarguito Prueba',legalName:'Encarguito Prueba C.A.',rif:'j123456789',address:'Valera, Trujillo',phone:'+58 412 555 5555',email:'ventas@example.invalid',zelle:'pagos@example.invalid'}
+await shop('store-profile',{cookie:shopperCookie,status:403})
+await shop('store-profile',{body:business,cookie:shopperCookie,status:403})
+await shop('store-profile',{body:{...business,rif:'mal'},cookie:testSession('test'),status:400})
+const savedProfile=await (await shop('store-profile',{body:business,cookie:testSession('test')})).json()
+assert.equal(savedProfile.profile.rif,'J-12345678-9')
+assert.equal((await (await shop('config')).json()).zelle,business.zelle)
+const forReceipt=(await catalog()).find(item=>item.stock===null||item.stock>0)
+const settingsSale={id:crypto.randomUUID(),method:'Efectivo USD',lines:[{id:forReceipt.id,q:1,rev:forReceipt.rev}]}
+await call('/api/sale',settingsSale)
+await shop('store-profile',{body:{...business,tradeName:'Nombre cambiado'},cookie:testSession('test')})
+const storeReceipt=await call('/api/receipt?id='+settingsSale.id)
+assert.equal(storeReceipt.payment.store.tradeName,business.tradeName)
+assert.equal(storeReceipt.payment.store.rif,'J-12345678-9')
+assert.equal((await call('/api/receipt?id='+order.id)).payment.store.rif,'')
+console.log('OK: owner-only store settings, receipt snapshots and shared Zelle settings')

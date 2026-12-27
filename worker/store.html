@@ -729,7 +729,7 @@ function buildDash(){
  ['Ventas y clientes',[['pos','Punto de venta','cash'],...(owner?[['sales','Ventas','cash'],['web-orders','Pedidos web','stock']]:[]),['customers','Clientes','people'],...(role!=='cashier'?[['orders','Pedidos por encargo','stock'],['accounts','Cuentas por cobrar','cash']]:[]),['cash','Caja','cash'],['billing','Facturación','cash']]],
  ['Productos y compras',[['stock','Inventario','stock']]],
  ...(owner?[['Finanzas y reportes',[['expenses','Gastos','cash'],['reports','Reportes y ganancias','home']]]]:[]),
- ...(role!=='cashier'?[['Equipo',[['chat','Mensajes','chat'],...(owner?[['team','Usuarios y roles','people']]:[])]]]:[])
+ ...(role!=='cashier'?[['Equipo',[['chat','Mensajes','chat'],...(owner?[['store-settings','Configuración de la tienda','stock'],['team','Usuarios y roles','people']]:[])]]]:[])
  ]
  side.innerHTML='<div class="mark"><img src="/foto/logo?v=4" alt=""><div>Tu Encarguito<small>'+roles[role]+'</small></div><button class="menu-close" aria-label="Cerrar menú">×</button></div><label class="menu-search"><input aria-label="Buscar módulo" placeholder="Buscar módulo"></label>'+groups.map(([title,items])=>'<details class="menugroup" open><summary>'+title+'</summary><div>'+items.map(([k,l,i])=>linkNav(k,l,i)).join('')+'</div></details>').join('')+'<div class="push"></div><a class="footlink" href="/">Ver tienda</a><a class="footlink" href="/logout">'+navIcon('logout')+' Cerrar sesión</a>'
  setupSound(side)
@@ -747,13 +747,13 @@ function buildDash(){
  switchDash(target==='chat'&&role!=='cashier'?'chat':target==='web-orders'&&owner?'web-orders':owner?'home':role==='manager'?'stock':'pos')
 }
 function switchDash(k){
- if(!admin||(!owner&&['home','sales','team','expenses','reports','web-orders'].includes(k))||(role==='cashier'&&['chat','orders','accounts'].includes(k)))return
+ if(!admin||(!owner&&['home','sales','team','expenses','reports','web-orders','store-settings'].includes(k))||(role==='cashier'&&['chat','orders','accounts'].includes(k)))return
  document.body.classList.remove('menu-open')
  section=k
  const fin=['home','sales','expenses','reports'].includes(k)
  $('dashMonth').hidden=!fin
  $('sidebar').querySelectorAll('.navbtn').forEach(x=>{x.classList.toggle('selected',x.dataset.id===k);if(x.dataset.id===k)x.closest('details').open=true})
- const labels={'web-orders':['Pedidos web','Revisa pedidos y capturas de pago'],orders:['Pedidos por encargo','Compras de clientes, seguimiento de envíos y entregas'],accounts:['Cuentas por cobrar','Créditos y saldos de pedidos por encargo'],customers:['Clientes','Directorio de contactos de la tienda'],cash:['Caja','Cobros registrados por día y forma de pago'],billing:['Facturación','Comprobantes comerciales emitidos'],expenses:['Gastos','Registro de egresos del negocio'],reports:['Reportes y ganancias','Control financiero mensual'],ai:['Encarguito AI','Grupo interno y reportes automáticos'],home:['Resumen general','Control financiero de Tu Encarguito'],sales:['Ventas y gastos','Registro y seguimiento mensual'],pos:['Punto de venta','Registra productos y pagos recibidos'],stock:['Inventario','Catálogo y control de existencias'],chat:['Mensajes','Consultas de clientes'],team:['Equipo','Administra los accesos de tu tienda']}
+ const labels={'store-settings':['Configuración de la tienda','Datos del negocio, comprobantes y Zelle'],'web-orders':['Pedidos web','Revisa pedidos y capturas de pago'],orders:['Pedidos por encargo','Compras de clientes, seguimiento de envíos y entregas'],accounts:['Cuentas por cobrar','Créditos y saldos de pedidos por encargo'],customers:['Clientes','Directorio de contactos de la tienda'],cash:['Caja','Cobros registrados por día y forma de pago'],billing:['Facturación','Comprobantes comerciales emitidos'],expenses:['Gastos','Registro de egresos del negocio'],reports:['Reportes y ganancias','Control financiero mensual'],ai:['Encarguito AI','Grupo interno y reportes automáticos'],home:['Resumen general','Control financiero de Tu Encarguito'],sales:['Ventas y gastos','Registro y seguimiento mensual'],pos:['Punto de venta','Registra productos y pagos recibidos'],stock:['Inventario','Catálogo y control de existencias'],chat:['Mensajes','Consultas de clientes'],team:['Equipo','Administra los accesos de tu tienda']}
  $('dashTitle').textContent=labels[k][0];$('dashSub').textContent=labels[k][1]
  $('shop').hidden=!['pos','stock'].includes(k)
  $('cats').hidden=$('shop').hidden
@@ -761,6 +761,7 @@ function switchDash(k){
  if(fin)return refreshFinance()
  if(k==='chat'){ $('dashcontent').innerHTML='<div class="dsection"><h2>Bandeja de atención</h2><div id="threads">Cargando conversaciones…</div></div>';return checkInbox()}
  if(k==='team')return inlineTeam()
+ if(k==='store-settings')return storeSettingsPage()
  if(k==='ai')return showAI()
  if(k==='orders')return orderPage()
  if(k==='web-orders')return onlineOrders()
@@ -1040,10 +1041,12 @@ async function showReceipt(id){
  if(!dlg.open)return
  const c=s.customer||{},p=s.payment||{},lines=JSON.parse(s.items),bs=p.currency==='VES',ref=receiptRef(s)
  const row=(l,v,cl='')=>'<div class="receipt-row '+cl+'"><span>'+esc(l)+'</span><b>'+esc(v)+'</b></div>'
+ const shop=p.store||{tradeName:'Tu Encarguito USA',address:'C.C. Lameda, local 10 · Valera, Trujillo',phone:'+58 412-5102502'}
+ const seller=[shop.legalName&&shop.legalName!==shop.tradeName?shop.legalName:'',shop.rif?'RIF: '+shop.rif:'',shop.address,shop.phone,shop.email].filter(Boolean).map(esc).join('<br>')
  const subtotal=s.subtotal??s.total
  const customer=[c.name||'Consumidor final',c.document?'Cédula/RIF: '+c.document:'',c.phone?'Teléfono: '+c.phone:'',c.address||''].filter(Boolean).map(esc).join('<br>')
  const amount=bs?'Bs. '+Number(p.amount).toFixed(2):usd(s.total)
- const paper='<article class="receipt-paper"><div class="receipt-center"><h2>Tu Encarguito USA</h2><p>C.C. Lameda, local 10 · Valera, Trujillo<br>+58 412-5102502</p><h3>COMPROBANTE DE VENTA</h3><b>NO FISCAL</b><p>'+esc(ref)+' · '+esc(fmtDate(s.created))+'</p></div><p><b>Cliente</b><br>'+customer+'</p><table><thead><tr><th>Artículo / cantidad</th><th>Total USD</th></tr></thead><tbody>'+lines.map(x=>'<tr><td>'+esc(x.n)+'<br><small>'+x.q+' × '+usd(x.price)+'</small></td><td>'+usd(x.q*x.price)+'</td></tr>').join('')+'</tbody></table>'+row('Subtotal',usd(subtotal))+(s.discount?row('Descuento','− '+usd(s.discount)):'')+row('Total USD',usd(s.total),'receipt-total')+(bs?row('Total bolívares',amount)+row(p.rateSource==='bcv'?'Tasa BCV'+(p.rateDate?' · '+p.rateDate:''):'Tasa Bs./USD',p.rate):'')+row('Pago',s.method)+(s.method==='Crédito'?row('Vencimiento',s.credit_due||'')+row('Abonado a la fecha',usd((s.credit_paid||0)/100))+row('Saldo por cobrar',usd(s.total-(s.credit_paid||0)/100)):'')+(p.reference?row('Referencia pago',p.reference):'')+(p.received!==null&&p.received!==undefined?row('Recibido',(bs?'Bs. ':'$')+Number(p.received).toFixed(2))+row('Vuelto',(bs?'Bs. ':'$')+Number(p.change).toFixed(2)):'')+'<p class="receipt-center">Gracias por tu compra.<br>Comprobante comercial. No sustituye una factura fiscal.</p></article>'
+ const paper='<article class="receipt-paper"><div class="receipt-center"><h2>'+esc(shop.tradeName)+'</h2><p>'+seller+'</p><h3>COMPROBANTE DE VENTA</h3><b>NO FISCAL</b><p>'+esc(ref)+' · '+esc(fmtDate(s.created))+'</p></div><p><b>Cliente</b><br>'+customer+'</p><table><thead><tr><th>Artículo / cantidad</th><th>Total USD</th></tr></thead><tbody>'+lines.map(x=>'<tr><td>'+esc(x.n)+'<br><small>'+x.q+' × '+usd(x.price)+'</small></td><td>'+usd(x.q*x.price)+'</td></tr>').join('')+'</tbody></table>'+row('Subtotal',usd(subtotal))+(s.discount?row('Descuento','− '+usd(s.discount)):'')+row('Total USD',usd(s.total),'receipt-total')+(bs?row('Total bolívares',amount)+row(p.rateSource==='bcv'?'Tasa BCV'+(p.rateDate?' · '+p.rateDate:''):'Tasa Bs./USD',p.rate):'')+row('Pago',s.method)+(s.method==='Crédito'?row('Vencimiento',s.credit_due||'')+row('Abonado a la fecha',usd((s.credit_paid||0)/100))+row('Saldo por cobrar',usd(s.total-(s.credit_paid||0)/100)):'')+(p.reference?row('Referencia pago',p.reference):'')+(p.received!==null&&p.received!==undefined?row('Recibido',(bs?'Bs. ':'$')+Number(p.received).toFixed(2))+row('Vuelto',(bs?'Bs. ':'$')+Number(p.change).toFixed(2)):'')+'<p class="receipt-center">Gracias por tu compra.<br>Comprobante comercial. No sustituye una factura fiscal.</p></article>'
  modal('Venta · '+ref,'<div class="receipt-controls"><select id="receiptFormat" aria-label="Formato de impresión"><option value="80">Ticket 80 mm</option><option value="58">Ticket 58 mm</option><option value="A4">A4</option><option value="letter">Carta</option></select>'+button('printreceipt','','Imprimir / guardar PDF','dashcta')+button('receipts','','Historial','dashghost')+'</div>'+paper+button('close','','Listo','btn'))
 }
 

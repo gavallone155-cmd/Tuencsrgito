@@ -69,14 +69,9 @@ function shopOrdersHTML(orders,review){
 async function onlineOrders(){
  $('dashcontent').innerHTML='<section class="dsection">Cargando pedidos…</section>'
  try{
-  const [rows,config]=await Promise.all([api('shop/review'),api('shop/config')])
+  const rows=await api('shop/review')
   if(section!=='web-orders')return
-  $('dashcontent').innerHTML='<section class="dsection"><details><summary>Datos para recibir Zelle</summary><form id="zelleSettings" class="stack"><label>Nombre y correo o teléfono de Zelle<input name="zelle" maxlength="180" value="'+esc(config.zelle)+'"></label><small>Este dato se muestra a los clientes al elegir Zelle.</small><button class="dashcta">Guardar datos</button><p id="zelleStatus" aria-live="polite"></p></form></details>'+shopOrdersHTML(rows,true)+'</section>'
-  $('zelleSettings').onsubmit=async e=>{e.preventDefault();e.submitter.disabled=true
-   try{await api('shop/config',{zelle:new FormData(e.currentTarget).get('zelle')});$('zelleStatus').textContent='Datos guardados.'}
-   catch(err){$('zelleStatus').textContent=err.message}
-   finally{e.submitter.disabled=false}
-  }
+  $('dashcontent').innerHTML='<section class="dsection"><div class="row">'+button('dashnav','store-settings','Configurar Zelle','dashghost')+'</div>'+shopOrdersHTML(rows,true)+'</section>'
  }
  catch(err){if(section==='web-orders')$('dashcontent').textContent=err.message}
 }
@@ -170,4 +165,35 @@ function printLabels(items){
  popup.opener=null
  popup.document.write('<!doctype html><meta charset="utf-8"><title>Etiquetas Tu Encarguito</title><style>body{font:12px system-ui;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}article{break-inside:avoid;border:1px solid #ddd;padding:8px;text-align:center}svg{display:block;width:100%;height:35px;margin:4px 0}b{display:block}</style>'+items.map(item=>'<article><b>'+esc(item.n)+'</b>'+labelBars(codeOf(item))+codeOf(item)+'</article>').join(''))
  popup.document.close();popup.focus();popup.print()
+}
+
+
+async function storeSettingsPage(){
+ $('dashcontent').innerHTML='<section class="dsection">Cargando configuración…</section>'
+ try{
+  const {profile,zelle}=await api('shop/store-profile')
+  if(section!=='store-settings')return
+  const field=(key,label,value,attrs='')=>'<label>'+label+'<input name="'+key+'" value="'+esc(value)+'" '+attrs+'></label>'
+  $('dashcontent').innerHTML='<section class="dsection"><form id="storeProfileForm" class="form-grid"><h2 class="full">Datos del negocio</h2>'+
+   field('tradeName','Nombre comercial',profile.tradeName,'required maxlength="120"')+
+   field('legalName','Razón social',profile.legalName,'maxlength="180"')+
+   field('rif','RIF de la tienda',profile.rif,'maxlength="20" placeholder="J-12345678-9" autocapitalize="characters"')+
+   field('phone','Teléfono',profile.phone,'type="tel" maxlength="36"')+
+   field('email','Correo de contacto',profile.email,'type="email" maxlength="180"')+
+   field('address','Dirección comercial',profile.address,'maxlength="250"')+
+   '<p class="full">Estos datos aparecen en los nuevos comprobantes comerciales.</p><h2 class="full">Pago por Zelle</h2>'+
+   field('zelle','Nombre y correo o teléfono de Zelle',zelle,'maxlength="180"')+
+   '<p class="full">El cliente verá estos datos al elegir Zelle.</p><button class="dashcta full" type="submit">Guardar configuración</button><p id="profileStatus" class="full" role="status"></p></form></section>'
+  $('storeProfileForm').onsubmit=async event=>{
+   event.preventDefault()
+   const submit=event.submitter,form=event.currentTarget,status=$('profileStatus')
+   submit.disabled=true
+   try{
+    const saved=await api('shop/store-profile',Object.fromEntries(new FormData(form)))
+    form.elements.rif.value=saved.profile.rif
+    status.textContent='Configuración guardada.'
+   }catch(error){status.textContent=error.message}
+   finally{submit.disabled=false}
+  }
+ }catch(error){if(section==='store-settings')$('dashcontent').textContent=error.message}
 }
