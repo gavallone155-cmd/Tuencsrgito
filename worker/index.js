@@ -28,7 +28,7 @@ async function storefront(db){
  const items=[...(await inventory(db)).values()].filter(x=>x.stock!==0).slice(0,8)
  const cards=items.map(x=>{
   const name=encodeText(x.n),src=encodeText(x.img)
-  return '<article class="tile"><div class="picture"><img fetchpriority="high" src="'+src+'" alt="'+name+'"></div><div class="info"><div class="item"><b>'+name+'</b><span class="price">$'+(x.promo??x.p).toFixed(2)+'</span></div></div></article>'
+  return '<article class="tile"><div class="picture"><img fetchpriority="high" src="'+src+'" alt="'+name+'"></div><div class="info"><div class="item"><b>'+name+'</b>'+retailPrice(x.promo??x.p)+'</div></div></article>'
  }).join('')
  return page.replace('<!--first-products-->',()=>cards).replace('<!--seo-home-meta-->',seoHomeMeta)
 }

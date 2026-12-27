@@ -65,6 +65,7 @@ console.log('OK: 803 products, 9 categories, 108 extra photos, admin-only sales 
 const landing=await call('/',undefined,false)
 assert.equal((landing.match(/<img fetchpriority="high"/g)||[]).length,8)
 assert.ok(landing.includes('/foto/hero?v=4'))
+assert.match(landing, /class="retail-dollars">\d+<\/span><span class="retail-cents">\.\d{2}<\/span>/)
 assert.ok(landing.includes('rel="apple-touch-icon"'))
 assert.ok(landing.includes('name="apple-mobile-web-app-title" content="Tu Encarguito"'))
 const manifest=await worker.fetch(new Request('https://test.invalid/manifest.webmanifest'),env)

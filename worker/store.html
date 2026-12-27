@@ -240,7 +240,13 @@ body:not(.dash) .search{min-width:0;border-radius:24px}
 .shelf-add{flex:0 0 36px;height:36px;border-radius:12px;background:#133e69;color:#fff;font-size:22px;line-height:1}.shelf-card button:focus-visible{outline:2px solid #1763a6;outline-offset:-3px}
 @media(max-width:540px){.category-shelf{padding-inline:9px}.shelf-track{grid-auto-columns:clamp(132px,40vw,179px);gap:8px}.shelf-arrow{width:32px;height:32px}.shelf-title>div{gap:4px}}
 .dash #sidebar{background:var(--blue)}.dash .dashcta,.dash .navbtn.selected{background:#184777;color:white}.web-order{padding:14px 0;border-bottom:1px solid var(--line)}.web-order:last-child{border-bottom:0}.scan-fields input{flex:1;min-width:140px}#scanVideo{width:100%;max-height:280px;border-radius:12px}
-.push-controls{flex:1 1 100%;display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:4px 0}.push-controls button{min-height:40px;border:1px solid #c4d6e7;padding:8px 11px;border-radius:10px;background:#edf5fb;color:#10375e;font-weight:700;font-size:13px}.push-controls small{color:#3e5973;line-height:1.3;font-size:13px}</style>
+.push-controls{flex:1 1 100%;display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:4px 0}.push-controls button{min-height:40px;border:1px solid #c4d6e7;padding:8px 11px;border-radius:10px;background:#edf5fb;color:#10375e;font-weight:700;font-size:13px}.push-controls small{color:#3e5973;line-height:1.3;font-size:13px}/* Whole dollars carry the emphasis across the public catalog. */
+.retail-price{display:inline-flex;align-items:flex-start;gap:1px;white-space:nowrap;color:var(--blue);font-weight:760;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.04em}
+.retail-price .retail-dollars{font-size:1em}
+.retail-price .retail-currency,.retail-price .retail-cents{font-size:.55em;line-height:1.15;margin-top:.12em;letter-spacing:0}
+.shelf-footer .retail-price{font-size:25px}
+@media(max-width:380px){.shelf-footer .retail-price{font-size:23px}}
+</style>
 <div class="bar"><span data-icon="pin"></span>Valera · Retira en el C.C. Lameda, local 10</div>
 <header class="wrap"><a class="logo" href="/"><i></i><div>Tu Encarguito</div></a>
 <label class="search"><span data-icon="search"></span><input id="q" type="search" placeholder="Busca productos, marcas o tallas" aria-label="Buscar productos"><button type="button" aria-label="Buscar" data-action="search" data-icon="search"></button></label>
@@ -321,10 +327,8 @@ document.addEventListener('error',e=>{
  im.outerHTML='<span class="fallback">'+ico('bag')+'Consultar foto</span>'
 },true)
 const button=(action,id,label,cls='',body='')=>'<button class="'+cls+'" data-action="'+action+'" data-id="'+id+'" aria-label="'+esc(label)+'">'+(body||esc(label))+'</button>'
-const tilePrice=x=>{
- const [whole,cents]=price(x).toFixed(2).split('.')
- return '<span class="price" aria-label="'+usd(price(x))+' USD"><sup>US$</sup>'+whole+'<sup>'+cents+'</sup></span>'+(x.promo?' <del>'+usd(x.p)+'</del>':'')
-}
+/* RETAIL_PRICE */
+const tilePrice=x=>retailPrice(price(x))+(x.promo?' <del>'+usd(x.p)+'</del>':'')
 const amount=x=>'<span class="price">'+usd(price(x))+'</span>'+(x.promo?'<del>'+usd(x.p)+'</del>':'')
 const stock=x=>x.stock===null?'Por confirmar':x.stock===0?'Agotado':admin?x.stock+' en stock':'Disponible'
 $('filterToggle').onclick=()=>{const b=$('filterToggle');b.setAttribute('aria-expanded',String(b.getAttribute('aria-expanded')!=='true'))}
@@ -394,7 +398,7 @@ function detail(x){
  let photos=[x.img,...x.extra||[]]
  let gallery=photos.length<2?'':'<div class="row gallery">'+photos.map((img,i)=>button('gallery',i,'Foto '+(i+1),'',photo({...x,img}))).join('')+'</div>'
  let related=all.filter(y=>y.id!==x.id&&y.c===x.c&&y.stock!==0).sort((a,b)=>Math.abs(price(a)-price(x))-Math.abs(price(b)-price(x))).slice(0,3)
- modal(x.n,'<button type="button" id="imageZoom" aria-label="Ampliar foto" aria-pressed="false" data-action="imagezoom">'+photo(x,'photo',true).replace('<img ','<img id="mainphoto" ')+'</button>'+gallery+'<div class="row between">'+amount(x)+' <span>'+stock(x)+'</span></div><small>'+x.c+' · Ref. '+x.id.slice(0,8).toUpperCase()+'</small>'+button('add',x.id,'Añadir a mi bolsa','btn red')+'<a class="center text" target="_blank" rel="noopener" href="https://wa.me/584125102502?text='+encodeURIComponent('Hola, quisiera confirmar talla, foto y disponibilidad de '+x.n+' (ref. '+x.id.slice(0,8)+').')+'">Consultar por WhatsApp</a>'+button('share',x.id,'Copiar enlace del producto','text')+(related.length?'<h3>También te puede gustar</h3><div class="related">'+related.map(y=>button('detail',y.id,y.n,'',photo(y)+esc(y.n)+'<br><b>'+usd(price(y))+'</b>')).join('')+'</div>':''))
+ modal(x.n,'<button type="button" id="imageZoom" aria-label="Ampliar foto" aria-pressed="false" data-action="imagezoom">'+photo(x,'photo',true).replace('<img ','<img id="mainphoto" ')+'</button>'+gallery+'<div class="row between">'+(admin?amount(x):tilePrice(x))+' <span>'+stock(x)+'</span></div><small>'+x.c+' · Ref. '+x.id.slice(0,8).toUpperCase()+'</small>'+button('add',x.id,'Añadir a mi bolsa','btn red')+'<a class="center text" target="_blank" rel="noopener" href="https://wa.me/584125102502?text='+encodeURIComponent('Hola, quisiera confirmar talla, foto y disponibilidad de '+x.n+' (ref. '+x.id.slice(0,8)+').')+'">Consultar por WhatsApp</a>'+button('share',x.id,'Copiar enlace del producto','text')+(related.length?'<h3>También te puede gustar</h3><div class="related">'+related.map(y=>button('detail',y.id,y.n,'',photo(y)+esc(y.n)+'<br><b>'+usd(price(y))+'</b>')).join('')+'</div>':''))
  dlg.querySelector('.gallery button')?.setAttribute('aria-pressed','true')
  dlg.scrollTop=0
 }

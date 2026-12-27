@@ -8,7 +8,7 @@ function shelfCard(item){
  return '<article class="shelf-card">'+
   button('detail',item.id,'Ver '+item.n,'shelf-photo',photo(item)+(reduction>0?'<span class="shelf-discount">−'+reduction+'%</span>':''))+
   '<div class="shelf-copy">'+button('detail',item.id,item.n,'shelf-name')+
-  '<div class="shelf-footer"><span>'+amount(item)+'</span>'+button('add',item.id,'Añadir '+item.n+' a mi bolsa','shelf-add','+')+'</div></div></article>'
+  '<div class="shelf-footer"><span>'+tilePrice(item)+'</span>'+button('add',item.id,'Añadir '+item.n+' a mi bolsa','shelf-add','+')+'</div></div></article>'
 }
 function renderRails(list){
  const region=$('categoryRails')
