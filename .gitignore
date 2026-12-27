@@ -5,3 +5,5 @@ dist/
 .env*
 wrangler.json
 private-backup/
+wrangler.local.json
+!.dev.vars.example

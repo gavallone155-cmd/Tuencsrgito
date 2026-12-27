@@ -8,5 +8,5 @@ if(!owner||!owner.includes('@'))throw Error('Configura ENCARGUITO_OWNER_EMAIL co
 raw.d1_databases[0].database_id=id
 raw.vars.STORE_OWNER=owner
 raw.vars.STORE_ADMIN=admin
-fs.writeFileSync('wrangler.json',JSON.stringify(raw,null,2)+'\n')
+fs.writeFileSync('wrangler.local.json',JSON.stringify(raw,null,2)+'\n')
 console.log('Configuración local creada. No contiene contraseñas ni tokens.')

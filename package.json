@@ -9,9 +9,28 @@
     "deploy": "npm run build && wrangler d1 migrations apply DB --remote && wrangler deploy",
     "dev": "npm run build && wrangler dev",
     "configure": "node scripts/configure.mjs",
-    "deploy:cloudflare": "npm run configure && npm run deploy"
+    "deploy:cloudflare": "npm run configure && npm run build && wrangler d1 migrations apply DB --remote --config wrangler.local.json && wrangler deploy --config wrangler.local.json"
   },
   "devDependencies": {
-    "wrangler": "^4.20.0"
+    "wrangler": "^4.45.0"
+  },
+  "cloudflare": {
+    "bindings": {
+      "STORE_OWNER": {
+        "description": "Correo real del propietario de la tienda."
+      },
+      "STORE_ADMIN": {
+        "description": "Correo real de la administradora general (opcional)."
+      },
+      "AUTH_PEPPER": {
+        "description": "Secreto privado aleatorio de al menos 32 caracteres, único e inmutable. No reutilices el valor del ejemplo."
+      },
+      "SETUP_TOKEN": {
+        "description": "Código privado aleatorio de al menos 32 caracteres, se utiliza una sola vez en /setup y se elimina después."
+      },
+      "DB": {
+        "description": "Base de datos D1 privada de la tienda."
+      }
+    }
   }
 }
