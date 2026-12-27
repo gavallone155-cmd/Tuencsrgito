@@ -106,6 +106,7 @@ const storeHandler={async fetch(request,env){
  const owner=!!email&&owners.includes(email)
  const role=owner?'owner':email&&!path.startsWith('/foto/')?(await db.prepare('SELECT role FROM staff WHERE email=?').bind(email).first())?.role||'':''
  const admin=['owner','manager','cashier'].includes(role),support=owner||role==='manager'
+ if(path.startsWith('/api/shop/'))return commerceRoute(request,env,url,{owner,email})
  const visitor=request.headers.get('x-visitor')||''
  const hasKey=/^[a-f0-9-]{72}$/.test(visitor)
  const now=Date.now()
@@ -201,10 +202,10 @@ const storeHandler={async fetch(request,env){
   }
   if(path==='/admin'&&!email)return Response.redirect(new URL('/login',url),302)
   if(path==='/admin'&&!admin)return new Response('Acceso reservado al equipo. Inicia sesión con el correo registrado por la tienda.',{status:403})
-  if(path==='/'||path==='/admin')return new Response(path==='/'?await storefront(db).catch(()=>page.replace('<!--seo-home-meta-->',seoHomeMeta)):page.replace('<!--seo-home-meta-->','<title>Administración · Tu Encarguito USA</title><meta name="robots" content="noindex,nofollow">'),{headers:{'content-type':'text/html;charset=utf-8','cache-control':'private,no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff',"content-security-policy":"default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' https: data:; object-src 'none'; base-uri 'none'; form-action 'self'"}})
+  if(path==='/'||path==='/admin')return new Response(path==='/'?await storefront(db).catch(()=>page.replace('<!--seo-home-meta-->',seoHomeMeta)):page.replace('<!--seo-home-meta-->','<title>Administración · Tu Encarguito USA</title><meta name="robots" content="noindex,nofollow">'),{headers:{'content-type':'text/html;charset=utf-8','cache-control':'private,no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff',"content-security-policy":"default-src 'self'; script-src 'unsafe-inline' https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js; style-src 'unsafe-inline'; img-src 'self' https: data:; object-src 'none'; base-uri 'none'; form-action 'self'"}})
   if(path==='/api/catalog'){
    const items=[...(await inventory(db)).values()]
-   return json({admin,role:role||'',items:owner?items:items.map(({cost,rev,stock,...x})=>admin?{...x,rev,stock}:{...x,stock:stock===null?null:Math.min(stock,1)})})
+   return json({admin,role:role||'',items:owner?items:items.map(({cost,rev,stock,barcode,...x})=>admin?{...x,rev,stock,barcode}:{...x,stock:stock===null?null:Math.min(stock,1)})})
   }
   if(path==='/api/sales'&&owner)return json((await db.prepare('SELECT * FROM sales ORDER BY created DESC LIMIT 100').all()).results)
   return fail('No encontrado',404)
@@ -311,7 +312,10 @@ const storeHandler={async fetch(request,env){
   if(typeof a.n!=='string'||!a.n.trim()||a.n.length>120||!categories.includes(a.c)||!validPrice(a.p)||!(a.promo===null||validPrice(a.promo)&&a.promo<a.p)||!(a.stock===null||Number.isInteger(a.stock)&&a.stock>=0&&a.stock<=100000))return fail()
   if(typeof a.img!=='string'||a.img.length>1500||!(old&&a.img===old.img||/^https:\/\/[^\s]+$/i.test(a.img)&&URL.canParse(a.img)))return fail('Usa un enlace HTTPS de la foto.')
   const id=old?.id||crypto.randomUUID()
-  const result=await db.prepare('INSERT INTO products (id,n,c,p,img,stock,promo,rev,cost) VALUES(?,?,?,?,?,?,?,1,?) ON CONFLICT(id) DO UPDATE SET cost=excluded.cost,n=excluded.n,c=excluded.c,p=excluded.p,img=excluded.img,stock=excluded.stock,promo=excluded.promo,rev=products.rev+1 WHERE products.rev=?').bind(id,a.n.trim(),a.c,a.p,a.img,a.stock,a.promo,a.cost??null,old?.rev||0).run()
+  const barcode=a.barcode===undefined?old?.barcode||null:String(a.barcode||'').trim()||null
+  if(barcode&&!/^[a-z0-9._-]{3,64}$/i.test(barcode))return fail('Revisa el código de barras.')
+  if(barcode&&await db.prepare('SELECT id FROM products WHERE barcode=? AND id<>?').bind(barcode,id).first())return fail('Ese código ya está asignado.',409)
+  const result=await db.prepare('INSERT INTO products (id,n,c,p,img,stock,promo,rev,cost,barcode) VALUES(?,?,?,?,?,?,?,1,?,?) ON CONFLICT(id) DO UPDATE SET barcode=excluded.barcode,cost=excluded.cost,n=excluded.n,c=excluded.c,p=excluded.p,img=excluded.img,stock=excluded.stock,promo=excluded.promo,rev=products.rev+1 WHERE products.rev=?').bind(id,a.n.trim(),a.c,a.p,a.img,a.stock,a.promo,a.cost??null,barcode,old?.rev||0).run()
   return result.meta.changes?json({id}):fail('Actualiza el catálogo.',409)
  }
  if(path==='/api/sale'){

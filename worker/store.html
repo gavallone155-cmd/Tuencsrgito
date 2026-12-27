@@ -226,16 +226,18 @@ body:not(.dash) .search{min-width:0;border-radius:24px}
 #imageZoom[aria-pressed=true]{cursor:zoom-out}
 #imageZoom[aria-pressed=true]:after{content:'Reducir'}
 #imageZoom[aria-pressed=true] #mainphoto{width:100%;max-width:100%;height:auto;max-height:none;aspect-ratio:auto;object-fit:contain}
+
+.category-shelf{margin:22px 0}.shelf-title{display:flex;align-items:center;justify-content:space-between;gap:8px}.shelf-title h2{font-size:1.35rem}.shelf-title>div{display:flex;align-items:center;gap:6px}.shelf-arrow{border:1px solid var(--line);border-radius:100%;width:32px;height:32px;background:white;color:var(--blue);font-size:22px}.shelf-track{display:grid;grid-auto-flow:column;grid-auto-columns:clamp(145px,36vw,214px);gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:5px 0 14px}.shelf-card{scroll-snap-align:start;min-width:0}.shelf-card .picture{height:auto;aspect-ratio:1}.shelf-card .info{padding:10px;display:flex;align-items:end;justify-content:space-between}.shelf-card .add{flex:none}.dash #sidebar{background:var(--blue)}.dash .dashcta,.dash .navbtn.selected{background:#184777;color:white}.web-order{padding:14px 0;border-bottom:1px solid var(--line)}.web-order:last-child{border-bottom:0}.scan-fields input{flex:1;min-width:140px}#scanVideo{width:100%;max-height:280px;border-radius:12px}
 </style>
 <div class="bar"><span data-icon="pin"></span>Valera · Retira en el C.C. Lameda, local 10</div>
 <header class="wrap"><a class="logo" href="/"><i></i><div>Tu Encarguito</div></a>
 <label class="search"><span data-icon="search"></span><input id="q" type="search" placeholder="Busca productos, marcas o tallas" aria-label="Buscar productos"><button type="button" aria-label="Buscar" data-action="search" data-icon="search"></button></label>
-<div class="tools"><button id="favorites" class="icon" aria-label="Favoritos" data-action="favlist"><i data-icon="heart"></i><span>Favoritos</span></button><button class="icon" data-action="bag" aria-label="Abrir bolsa"><i data-icon="bag"></i><span id="bagtitle">Mi bolsa</span><b class="count" id="count">0</b></button></div></header>
+<div class="tools"><button id="favorites" class="icon" aria-label="Favoritos" data-action="favlist"><i data-icon="heart"></i><span>Favoritos</span></button><button class="icon" data-action="bag" aria-label="Abrir bolsa"><i data-icon="bag"></i><span id="bagtitle">Mi bolsa</span><b class="count" id="count">0</b></button></div></header><div class="wrap" id="shopAccountLink" hidden><button class="text" data-action="shop-account">Mi cuenta</button></div>
 <main class="wrap"><nav id="cats" aria-label="Categorías"></nav>
 <div id="newYear" hidden><b>¡Feliz Año 2027!</b> Te desea Tu Encarguito</div>
 <section class="hero" id="hero"><video playsinline muted loop hidden preload="metadata" id="featuredClip" aria-hidden="true"></video><div class="city">USA · VALERA</div><h1>Tu estilo,<br><em>sin fronteras.</em></h1><a class="btn red" href="#shop">Ver colección</a><div class="slideControls"><button class="dot" aria-label="Banner 1" aria-pressed="true"></button><button class="dot" aria-label="Banner 2" aria-pressed="false"></button><button class="dot" aria-label="Banner 3" aria-pressed="false"></button><button id="heroPause" aria-label="Pausar banners">Ⅱ</button></div></section>
 <div class="brandrow" id="brands"><span>COMPRAR POR MARCA</span><div class="carousel"><div class="belt"><div class="run"><button data-action="brand" data-id="ADIDAS">adidas</button><button data-action="brand" data-id="NIKE">NIKE</button><button data-action="brand" data-id="ZARA">ZARA</button><button data-action="brand" data-id="TOMMY HILFIGER">TOMMY HILFIGER</button><button data-action="brand" data-id="GYMSHARK">GYMSHARK</button><button data-action="brand" data-id="REEBOK">Reebok</button></div><div aria-hidden="true" class="run"><button tabindex="-1" data-action="brand" data-id="ADIDAS">adidas</button><button tabindex="-1" data-action="brand" data-id="NIKE">NIKE</button><button tabindex="-1" data-action="brand" data-id="ZARA">ZARA</button><button tabindex="-1" data-action="brand" data-id="TOMMY HILFIGER">TOMMY HILFIGER</button><button tabindex="-1" data-action="brand" data-id="GYMSHARK">GYMSHARK</button><button tabindex="-1" data-action="brand" data-id="REEBOK">Reebok</button></div></div></div><button id="pause" aria-label="Pausar marcas" title="Pausar marcas">Ⅱ</button></div><section class="admin" id="panel" hidden><h1>Administración</h1><div class="metrics" id="metrics"></div><div class="row"><button class="btn" id="inbox" data-action="inbox">Mensajes</button><button class="btn" data-action="team">Equipo</button><button class="btn" data-action="report">Control de ventas</button><button class="btn" data-action="new">Nuevo producto</button><button class="btn light" data-action="export">Exportar inventario</button><button class="btn light" data-action="history">Ventas</button><button class="btn light" data-action="bag">Punto de venta</button><a href="/" class="text">Tienda</a></div><p class="sub">Usa el buscador para localizar artículos. Edita las existencias y el precio de oferta o añade artículos al punto de venta.</p></section>
-<section id="shop"><div class="row between sortrow"><h2 id="heading">Catálogo</h2><select id="sort" aria-label="Ordenar"><option value="rank">Destacados</option><option value="asc">Menor precio</option><option value="desc">Mayor precio</option><option value="promo">En oferta</option></select><button type="button" id="filterToggle" aria-expanded="false" aria-controls="productFilters">Filtros</button></div><div class="filters" id="productFilters"><select id="brand" aria-label="Marca"><option value="">Todas las marcas</option></select><select id="size" aria-label="Talla"><option value="">Tallas</option></select><input id="budget" type="number" min="0" placeholder="Hasta $" aria-label="Precio máximo en dólares"><button data-action="reset">Limpiar</button><p class="sub" id="summary" aria-live="polite"></p></div><div id="loading">Cargando catálogo…</div><div class="grid" id="items"><!--first-products--></div><button class="btn light center" id="more" data-action="more" hidden>Ver más productos</button></section>
+<div class="wrap" id="categoryRails" hidden></div><section id="shop"><div class="row between sortrow"><h2 id="heading">Catálogo</h2><select id="sort" aria-label="Ordenar"><option value="rank">Destacados</option><option value="asc">Menor precio</option><option value="desc">Mayor precio</option><option value="promo">En oferta</option></select><button type="button" id="filterToggle" aria-expanded="false" aria-controls="productFilters">Filtros</button></div><div class="filters" id="productFilters"><select id="brand" aria-label="Marca"><option value="">Todas las marcas</option></select><select id="size" aria-label="Talla"><option value="">Tallas</option></select><input id="budget" type="number" min="0" placeholder="Hasta $" aria-label="Precio máximo en dólares"><button data-action="reset">Limpiar</button><p class="sub" id="summary" aria-live="polite"></p></div><div id="loading">Cargando catálogo…</div><div class="grid" id="items"><!--first-products--></div><button class="btn light center" id="more" data-action="more" hidden>Ver más productos</button></section>
 <details><summary>¿Cómo hago mi pedido?</summary><p>Agrega los artículos a tu bolsa y abre la consulta en WhatsApp. Envía el mensaje para que la tienda confirme talla, disponibilidad, precio final y forma de pago. La consulta no reserva productos ni genera cobros.</p></details>
 <details><summary>Retiros y envíos</summary><p>Retira tu compra en el C.C. Lameda, local 10, Valera, estado Trujillo. Para envíos, indica tu ciudad por WhatsApp y confirma cobertura, costo y tiempo de entrega antes de pagar.</p></details>
 <details><summary>Datos y privacidad</summary><p>Esta tienda guarda favoritos y bolsa en este navegador. Al continuar a WhatsApp se prepara un mensaje con tu selección y la opción de entrega. Las fotos del catálogo inicial se guardan con la tienda. Puedes borrar los datos locales desde tu navegador.</p></details></main>
@@ -357,6 +359,7 @@ function render(){
  }
  $('filterToggle').textContent=[$('brand'),$('size'),$('budget')].some(el=>el.value)?'Filtros •':'Filtros'
  $('summary').textContent=list.length+' producto'+(list.length===1?'':'s')
+ renderRails(list)
  $('items').className=admin?'':'grid'
  $('items').innerHTML=list.slice(0,limit).map(x=>{
  let id=x.id,n=esc(x.n),add=button('add',id,admin?'Añadir a caja':'Añadir a la bolsa','circle add',ico('plus'))
@@ -367,6 +370,7 @@ function render(){
 }
 function modal(title,html){
  $('toast').hidden=true
+ stopScan()
  dlg.innerHTML='<div class="stack"><div class="row between" style="flex-wrap:nowrap"><h2 id="mtitle">'+esc(title)+'</h2>'+button('close','','Cerrar','circle',ico('close'))+'</div>'+html+'<p class="notice" id="error" role="alert"></p></div>'
  if(!dlg.open)dlg.showModal()
  if(!admin)pauseHero()
@@ -410,7 +414,7 @@ const deliveryText=()=>delivery?'Envío por coordinar':'Retiro en C.C. Lameda, l
 function whats(){
  let msg=['Hola, Tu Encarguito. ¿Me confirman disponibilidad y precios?',...entries().map(x=>x.q+' × '+x.n+' ('+x.id.slice(0,8)+') '+usd(price(x))+' c/u'),'Subtotal estimado '+usd(total()),deliveryText(),delivery?'¿Cuál sería el costo y tiempo de envío?':'¿Qué formas de pago aceptan?'].join('\n')
  $('wa').href='https://wa.me/584125102502?text='+encodeURIComponent(msg)
- $('hint').textContent=delivery?'Envío no incluido. Confirma ciudad, costo y plazo por WhatsApp.':'Confirma por WhatsApp antes de retirar en Valera.'
+ $('hint').textContent=delivery?'Para coordinar envío, consulta el costo y plazo por WhatsApp.':'Compra desde la tienda y retira en Valera.'
 }
 function showBag(){
  const items=entries()
@@ -418,14 +422,14 @@ function showBag(){
  if(!items.length)return modal(title,'<p>Aún no has agregado productos.</p>'+button('close','','Seguir viendo','btn'))
  let html='<div>'+items.map(x=>'<div class="line"><div class="thumb">'+photo(x)+'</div><div class="grow"><b>'+esc(x.n)+'</b><br><small>'+usd(price(x))+' por unidad</small><div class="qty">'+button('minus',x.id,'Quitar una unidad','','−')+x.q+button('plus',x.id,'Sumar una unidad','','+')+'</div></div><b>'+usd(price(x)*x.q)+'</b>'+button('remove',x.id,'Eliminar','',''+ico('close'))+'</div>').join('')+'</div><h3 class="row between">'+(admin?'Total':'Subtotal estimado')+'<span>'+usd(total())+'</span></h3>'
  if(admin)html+=posCheckoutFields()
- else html+='<label>Entrega<select id="delivery"><option>Retiro en el local</option><option>Envío por coordinar</option></select></label><small id="hint"></small><a class="btn green" id="wa" target="_blank" rel="noopener">Consultar por WhatsApp</a>'
- modal(title,html+button('close','','Seguir viendo','text'))
+ else html+='<label>Entrega<select id="delivery"><option>Retiro en el local</option><option>Envío por coordinar</option></select></label><small id="hint"></small>'
+ modal(title,html+(!admin?button('shop-checkout','','Comprar y elegir pago','btn red')+'<a class="text center" id="wa" target="_blank" rel="noopener">Consultar por WhatsApp</a>':'')+button('close','','Seguir viendo','text'))
  if(admin)bindPosCheckout()
  if(!admin){$('delivery').selectedIndex=delivery;$('delivery').onchange=e=>{delivery=e.target.selectedIndex;whats()};whats()}
 }
 function edit(x){
  const field=(name,label,type='text',opts='')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" value="'+esc(x?.[name]??'')+'" '+opts+'></label>'
- modal(x?'Editar producto':'Nuevo producto','<form class="stack" id="editor">'+field('n','Nombre y talla','text','maxlength="120" required')+'<label>Categoría<select name="c">'+categories.slice(1).map(c=>'<option '+(c===x?.c?'selected':'')+'>'+c+'</option>').join('')+'</select></label>'+field('p','Precio en USD','number','step=".01" min=".01" required')+field('cost','Costo unitario USD · privado','number','min="0" step=".01"')+field('promo','Precio de oferta en USD (opcional)','number','step=".01" min=".01"')+field('stock','Existencias','number','min="0" max="100000" placeholder="Por confirmar"')+'<small>Deja vacío si desconoces el inventario. Con cero unidades se oculta en la tienda.</small>'+field('img','Enlace de la foto','text','required')+'<button class="btn">Guardar producto</button></form>')
+ modal(x?'Editar producto':'Nuevo producto','<form class="stack" id="editor">'+field('n','Nombre y talla','text','maxlength="120" required')+'<label>Categoría<select name="c">'+categories.slice(1).map(c=>'<option '+(c===x?.c?'selected':'')+'>'+c+'</option>').join('')+'</select></label>'+field('p','Precio en USD','number','step=".01" min=".01" required')+field('cost','Costo unitario USD · privado','number','min="0" step=".01"')+field('promo','Precio de oferta en USD (opcional)','number','step=".01" min=".01"')+field('stock','Existencias','number','min="0" max="100000" placeholder="Por confirmar"')+'<small>Deja vacío si desconoces el inventario. Con cero unidades se oculta en la tienda.</small>'+field('barcode','Código de barras del empaque','text','maxlength="64"')+(x?button('labels',x.id,'Imprimir etiqueta interna','text'):'')+field('img','Enlace de la foto','text','required')+'<button class="btn">Guardar producto</button></form>')
  $('editor').onsubmit=async e=>{
  e.preventDefault()
  const b=e.submitter
@@ -448,6 +452,14 @@ document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-action]');if(!b)return
  let {action:a,id}=b.dataset
  try{
+ if(a==='shop-account')return await showCustomerAccount()
+ if(a==='shop-register')return await showCustomerAccount('register')
+ if(a==='shop-logout'){await api('shop/logout',{});return await showCustomerAccount()}
+ if(a==='shop-checkout'){if(delivery){toast('Para envío, consulta por WhatsApp. La compra web está disponible para retiro.');return}return await shopCheckout()}
+ if(a==='web-confirm'||a==='web-reject'){await api('shop/review',{id,status:a==='web-confirm'?'confirmed':'rejected'});return await onlineOrders()}
+ if(a==='scan-pos')return scanPOS()
+ if(a==='labels')return printLabels(id?[map[id]]:all.filter(x=>!cat||x.c===categories[cat]))
+ if(a==='shelf-prev'||a==='shelf-next'){const shelf=e.target.closest('.category-shelf').querySelector('.shelf-track');shelf.scrollBy({left:shelf.clientWidth*(a==='shelf-next'?1:-1),behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});return}
  if(a==='dashnav')return switchDash(id)
  if(a==='expense'&&owner)return expenseForm()
  if(a==='invite'&&owner){const r=await api('invite',{email:id});modal('Activación del empleado','<p>Enlace privado de un solo uso, válido por 24 horas. Envíalo únicamente a la persona autorizada.</p><input readonly id="inviteURL" value="'+esc(r.url)+'">'+button('copyinvite','','Copiar enlace','dashcta'));return}
@@ -540,7 +552,7 @@ document.addEventListener('click',async e=>{
  if(a==='favlist'){let next=!onlyFav;reset();onlyFav=next}
  render()
  if(a==='cat')$('cats').children[cat].scrollIntoView({block:'nearest',inline:'nearest'})
- }catch(err){if(dlg.open){$('error').textContent=err.message;dlg.querySelectorAll('button,select').forEach(n=>n.disabled=false)}else toast('Vuelve a intentarlo')}
+ }catch(err){if(dlg.open){$('error').textContent=err.message;dlg.querySelectorAll('button,select').forEach(n=>n.disabled=false)}else toast(err.message||'Vuelve a intentarlo')}
 })
 $('q').oninput=()=>{limit=20;render()}
 for(let id of ['brand','size','budget'])$(id).oninput=()=>{limit=20;render()}
@@ -710,7 +722,7 @@ function buildDash(){
  const side=document.createElement('aside');side.id='sidebar'
  const groups=[
  ['Vista general',owner?[['home','Resumen','home'],['ai','Encarguito AI','ai']]:[['ai','Encarguito AI','ai']]],
- ['Ventas y clientes',[['pos','Punto de venta','cash'],...(owner?[['sales','Ventas','cash']]:[]),['customers','Clientes','people'],...(role!=='cashier'?[['orders','Pedidos por encargo','stock'],['accounts','Cuentas por cobrar','cash']]:[]),['cash','Caja','cash'],['billing','Facturación','cash']]],
+ ['Ventas y clientes',[['pos','Punto de venta','cash'],...(owner?[['sales','Ventas','cash'],['web-orders','Pedidos web','stock']]:[]),['customers','Clientes','people'],...(role!=='cashier'?[['orders','Pedidos por encargo','stock'],['accounts','Cuentas por cobrar','cash']]:[]),['cash','Caja','cash'],['billing','Facturación','cash']]],
  ['Productos y compras',[['stock','Inventario','stock']]],
  ...(owner?[['Finanzas y reportes',[['expenses','Gastos','cash'],['reports','Reportes y ganancias','home']]]]:[]),
  ...(role!=='cashier'?[['Equipo',[['chat','Mensajes','chat'],...(owner?[['team','Usuarios y roles','people']]:[])]]]:[])
@@ -729,13 +741,13 @@ function buildDash(){
  switchDash(owner?'home':role==='manager'?'stock':'pos')
 }
 function switchDash(k){
- if(!admin||(!owner&&['home','sales','team','expenses','reports'].includes(k))||(role==='cashier'&&['chat','orders','accounts'].includes(k)))return
+ if(!admin||(!owner&&['home','sales','team','expenses','reports','web-orders'].includes(k))||(role==='cashier'&&['chat','orders','accounts'].includes(k)))return
  document.body.classList.remove('menu-open')
  section=k
  const fin=['home','sales','expenses','reports'].includes(k)
  $('dashMonth').hidden=!fin
  $('sidebar').querySelectorAll('.navbtn').forEach(x=>{x.classList.toggle('selected',x.dataset.id===k);if(x.dataset.id===k)x.closest('details').open=true})
- const labels={orders:['Pedidos por encargo','Compras de clientes, seguimiento de envíos y entregas'],accounts:['Cuentas por cobrar','Créditos y saldos de pedidos por encargo'],customers:['Clientes','Directorio de contactos de la tienda'],cash:['Caja','Cobros registrados por día y forma de pago'],billing:['Facturación','Comprobantes comerciales emitidos'],expenses:['Gastos','Registro de egresos del negocio'],reports:['Reportes y ganancias','Control financiero mensual'],ai:['Encarguito AI','Grupo interno y reportes automáticos'],home:['Resumen general','Control financiero de Tu Encarguito'],sales:['Ventas y gastos','Registro y seguimiento mensual'],pos:['Punto de venta','Registra productos y pagos recibidos'],stock:['Inventario','Catálogo y control de existencias'],chat:['Mensajes','Consultas de clientes'],team:['Equipo','Administra los accesos de tu tienda']}
+ const labels={'web-orders':['Pedidos web','Revisa pedidos y capturas de pago'],orders:['Pedidos por encargo','Compras de clientes, seguimiento de envíos y entregas'],accounts:['Cuentas por cobrar','Créditos y saldos de pedidos por encargo'],customers:['Clientes','Directorio de contactos de la tienda'],cash:['Caja','Cobros registrados por día y forma de pago'],billing:['Facturación','Comprobantes comerciales emitidos'],expenses:['Gastos','Registro de egresos del negocio'],reports:['Reportes y ganancias','Control financiero mensual'],ai:['Encarguito AI','Grupo interno y reportes automáticos'],home:['Resumen general','Control financiero de Tu Encarguito'],sales:['Ventas y gastos','Registro y seguimiento mensual'],pos:['Punto de venta','Registra productos y pagos recibidos'],stock:['Inventario','Catálogo y control de existencias'],chat:['Mensajes','Consultas de clientes'],team:['Equipo','Administra los accesos de tu tienda']}
  $('dashTitle').textContent=labels[k][0];$('dashSub').textContent=labels[k][1]
  $('shop').hidden=!['pos','stock'].includes(k)
  $('cats').hidden=$('shop').hidden
@@ -745,6 +757,7 @@ function switchDash(k){
  if(k==='team')return inlineTeam()
  if(k==='ai')return showAI()
  if(k==='orders')return orderPage()
+ if(k==='web-orders')return onlineOrders()
  if(k==='accounts')return accountPage()
  if(k==='customers')return customersPage()
  if(k==='cash'||k==='billing')return cashPage(k)
@@ -753,7 +766,7 @@ function switchDash(k){
  $('dashSearch').append($('q'))
  }
  $('dashSearch').querySelectorAll('button').forEach(b=>b.remove())
- const action=(k==='pos'?button('receipts','','Comprobantes','dashghost')+button('bag','','Cobrar','dashcta'):owner?button('new','','Nuevo producto','dashcta')+button('export','','Exportar CSV','dashghost'):'')
+ const action=(k==='pos'?button('scan-pos','','Escanear','dashcta')+button('receipts','','Comprobantes','dashghost')+button('bag','','Cobrar','dashcta'):owner?button('new','','Nuevo producto','dashcta')+button('export','','Exportar CSV','dashghost')+button('labels','','Imprimir etiquetas','dashghost'):'')
  $('dashSearch').insertAdjacentHTML('beforeend',action)
  $('q').placeholder='Buscar nombre, marca o talla'
  $('shop').classList.toggle('pos-mode',k==='pos')
@@ -821,7 +834,12 @@ function orderForm(x){
  if(role==='cashier')return
  const field=(k,label,value='',extra='')=>'<label>'+label+'<input name="'+k+'" value="'+esc(value)+'" '+extra+'></label>'
  const area=(k,label,v='',required='')=>'<label class="full">'+label+'<textarea name="'+k+'" rows="3" maxlength="2000" '+required+'>'+esc(v)+'</textarea></label>'
- modal(x?'Detalle del encargo':'Nuevo pedido por encargo','<form class="form-grid" id="orderForm">'+field('customer','Cliente',x?.customer||'','required maxlength="150"')+field('phone','Teléfono',x?.phone||'','maxlength="150"')+field('platform','Plataforma (Amazon, SHEIN, etc.)',x?.platform||'','required maxlength="150"')+field('reference','Referencia / tracking',x?.reference||'','maxlength="150"')+area('items','Productos, tallas y cantidades',x?.items||'','required')+field('total','Precio total al cliente USD',x?x.total_cents/100:'','type="number" min=".01" step=".01" required')+(owner?field('cost','Costo total privado USD',x?.cost_cents==null?'':x.cost_cents/100,'type="number" min="0" step=".01"'):'')+'<label>Estado<select name="status">'+Object.entries(orderLabels).map(([k,v])=>'<option value="'+k+'" '+(k===(x?.status||'pending')?'selected':'')+'>'+v+'</option>').join('')+'</select></label>'+field('expected','Fecha prevista',x?.expected||'','type="date"')+area('note','Notas y constancia de entrega',x?.note||'')+(x?'<div class="full pos-payment">Abonado '+cents(x.paid)+' · Saldo '+cents(x.total_cents-x.paid)+(owner&&x.cost_cents!=null?'<br>Margen estimado antes de gastos '+cents(x.total_cents-x.cost_cents):'')+'</div>':'')+'<button class="dashcta full">Guardar pedido</button></form>')
+ modal(x?'Detalle del encargo':'Nuevo pedido por encargo',scannerFields()+'<form class="form-grid" id="orderForm">'+field('customer','Cliente',x?.customer||'','required maxlength="150"')+field('phone','Teléfono',x?.phone||'','maxlength="150"')+field('platform','Plataforma (Amazon, SHEIN, etc.)',x?.platform||'','required maxlength="150"')+field('reference','Referencia / tracking',x?.reference||'','maxlength="150"')+area('items','Productos, tallas y cantidades',x?.items||'','required')+field('total','Precio total al cliente USD',x?x.total_cents/100:'','type="number" min=".01" step=".01" required')+(owner?field('cost','Costo total privado USD',x?.cost_cents==null?'':x.cost_cents/100,'type="number" min="0" step=".01"'):'')+'<label>Estado<select name="status">'+Object.entries(orderLabels).map(([k,v])=>'<option value="'+k+'" '+(k===(x?.status||'pending')?'selected':'')+'>'+v+'</option>').join('')+'</select></label>'+field('expected','Fecha prevista',x?.expected||'','type="date"')+area('note','Notas y constancia de entrega',x?.note||'')+(x?'<div class="full pos-payment">Abonado '+cents(x.paid)+' · Saldo '+cents(x.total_cents-x.paid)+(owner&&x.cost_cents!=null?'<br>Margen estimado antes de gastos '+cents(x.total_cents-x.cost_cents):'')+'</div>':'')+'<button class="dashcta full">Guardar pedido</button></form>')
+ bindScanner(item=>{const form=$('orderForm');const lines=form.elements.items
+  lines.value+=(lines.value?'\n':'')+'1 × '+item.n+' ('+codeOf(item)+')'
+  form.elements.total.value=(Math.round((+form.elements.total.value||0)*100)+Math.round(price(item)*100))/100
+  return true
+ })
  $('orderForm').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;try{const a=Object.fromEntries(new FormData(e.target));await api('encargos',{...a,id:x?.id,rev:x?.rev,total:+a.total,cost:a.cost===''||a.cost==null?null:+a.cost});dlg.close();await orderPage();toast('Pedido guardado')}catch(err){$('error').textContent=err.message;b.disabled=false}}
 }
 async function accountPage(){
@@ -1063,5 +1081,7 @@ async function sendAI(ask){
 }
 setInterval(()=>{if(section==='ai'&&!document.hidden&&!aiBusy)loadAI()},10000)
 
+/* COMMERCE_UI */
+$('shopAccountLink').hidden=admin
 load()
 </script></html>

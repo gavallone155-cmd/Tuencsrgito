@@ -11,6 +11,7 @@ sql.exec(fs.readFileSync('drizzle/0003_ai_group.sql','utf8'))
 sql.exec(fs.readFileSync('drizzle/0004_pos.sql','utf8'))
 sql.exec(fs.readFileSync('drizzle/0005_encargos_credit.sql','utf8'))
 sql.exec(fs.readFileSync('drizzle/0006_independent_auth.sql','utf8'))
+sql.exec(fs.readFileSync('drizzle/0007_online_store.sql','utf8'))
 const env={STORE_OWNER:'test@example.invalid',SETUP_TOKEN:'x'.repeat(40),AUTH_PEPPER:'y'.repeat(64),ASSETS:{fetch(req){let p=new URL(req.url).pathname;const f='dist/assets'+p;return fs.existsSync(f)?new Response(fs.readFileSync(f),{headers:{'content-type':'image/webp'}}):new Response(null,{status:404})}},DB:{prepare(s){
 const st=sql.prepare(s);let params=[]
 return {bind(...x){params=x;return this},all(){return {results:st.all(...params)}},first(){return st.get(...params)},run(){return {meta:st.run(...params)}}}
@@ -392,3 +393,36 @@ const productHTML=await (await publicRequest('/producto/'+multi.id)).text()
 for(const src of multi.extra)assert.ok(productHTML.includes(src+'?calidad=original'))
 assert.ok(productHTML.includes('/?producto='+multi.id))
 console.log('OK: 862 original photos, catalog thumbnails and links to full-resolution galleries')
+
+const shop=async(path,{body,cookie,status=200}={})=>{
+ const headers={'content-type':'application/json',origin:'https://test.invalid'}
+ if(cookie)headers.cookie=cookie
+ const response=await worker.fetch(new Request('https://test.invalid/api/shop/'+path,{headers,method:body?'POST':'GET',body:JSON.stringify(body)}),env)
+ assert.equal(response.status,status,path)
+ return response
+}
+const shopper=await shop('register',{body:{first_name:'Ana',last_name:'Pérez',email:'ana@example.invalid',password:'test-account-password'}})
+const shopperCookie=shopper.headers.get('set-cookie').split(';')[0]
+assert.equal((await (await shop('account',{cookie:shopperCookie})).json()).customer.first_name,'Ana')
+const purchasable=(await catalog()).find(item=>item.stock!==0)
+const onlineOrder={id:crypto.randomUUID(),lines:[{id:purchasable.id,q:1}],total:Math.round((purchasable.promo??purchasable.p)*100),method:'store'}
+await shop('order',{body:{...onlineOrder,total:1},cookie:shopperCookie,status:409})
+await shop('order',{body:onlineOrder,cookie:shopperCookie,status:201})
+await shop('order',{body:onlineOrder,cookie:shopperCookie,status:409})
+assert.equal((await (await shop('account',{cookie:shopperCookie})).json()).orders[0].status,'pending')
+await shop('review',{cookie:shopperCookie,status:403})
+await shop('review',{cookie:testSession('test'),body:{id:onlineOrder.id,status:'confirmed'}})
+assert.equal((await (await shop('account',{cookie:shopperCookie})).json()).orders[0].status,'confirmed')
+const zelleOrder={...onlineOrder,id:crypto.randomUUID(),method:'zelle'}
+await shop('order',{body:{...zelleOrder,proof:'data:image/svg+xml;base64,PHN2Zz4='},cookie:shopperCookie,status:400})
+const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a+SsAAAAASUVORK5CYII='
+await shop('order',{body:{...zelleOrder,proof:png},cookie:shopperCookie,status:201})
+await shop('proof?id='+zelleOrder.id,{cookie:shopperCookie,status:403})
+assert.equal((await shop('proof?id='+zelleOrder.id,{cookie:testSession('test')})).headers.get('content-type'),'image/png')
+await shop('config',{body:{zelle:'Cuenta de prueba'},cookie:shopperCookie,status:403})
+await shop('config',{body:{zelle:'Cuenta de prueba'},cookie:testSession('test')})
+assert.equal((await (await shop('config')).json()).zelle,'Cuenta de prueba')
+await shop('logout',{body:{},cookie:shopperCookie})
+assert.equal((await (await shop('account',{cookie:shopperCookie})).json()).customer,null)
+assert.equal(new Set(list.map(item=>item.id.replaceAll('-','').slice(0,12))).size,list.length)
+console.log('OK: customer accounts, web checkout, private Zelle receipts, review and unique item labels')
