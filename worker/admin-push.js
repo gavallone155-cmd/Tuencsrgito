@@ -39,19 +39,23 @@ async function sendAdminPush(env,kind,onlyEmail='',onlyEndpoint=''){
  const owners=ownEmails(env)
  const {results}=await env.DB.prepare("SELECT d.email,d.subscription,d.endpoint,s.role FROM admin_push_devices d LEFT JOIN staff s ON s.email=d.email WHERE (?='' OR d.email=?) AND (?='' OR d.endpoint=?) ORDER BY d.updated DESC LIMIT 60").bind(onlyEmail,onlyEmail,onlyEndpoint,onlyEndpoint).all()
  const devices=results.filter(d=>owners.includes(d.email)||(kind!=='order'&&d.role==='manager'))
+ return sendWebPushDevices(env,devices,pushMessages[kind],kind==='order'?3600:600,device=>
+  env.DB.prepare('DELETE FROM admin_push_devices WHERE endpoint=? AND email=?').bind(device.endpoint,device.email).run())
+}
+async function sendWebPushDevices(env,devices,payload,ttl,onExpired){
  if(!devices.length)return 0
  const key=await pushKeys(env)
  if(!key)return 0
  const [iv,cipher]=key.sealed_key.split('.')
  const privateKey=new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:pushDecoding(iv)},await pushSealKey(env.AUTH_PEPPER),pushDecoding(cipher)))
  const vapid={subject:'https://www.tuencargito.com/',publicKey:key.public_key,privateKey}
- const message={data:JSON.stringify(pushMessages[kind]),options:{ttl:kind==='order'?3600:600,urgency:'high'}}
+ const message={data:JSON.stringify(payload),options:{ttl,urgency:'high'}}
  const resultsSent=await Promise.allSettled(devices.map(async device=>{
   const subscription=JSON.parse(device.subscription)
   if(!validSubscription(subscription)||subscription.endpoint!==device.endpoint)return false
   const data=await buildPushPayload(message,subscription,vapid)
   const response=await fetch(device.endpoint,{...data,redirect:'error',signal:AbortSignal.timeout(6000)})
-  if(response.status===404||response.status===410)await env.DB.prepare('DELETE FROM admin_push_devices WHERE endpoint=? AND email=?').bind(device.endpoint,device.email).run()
+  if(response.status===404||response.status===410)await onExpired(device)
   return response.ok
  }))
  return resultsSent.filter(r=>r.status==='fulfilled'&&r.value).length

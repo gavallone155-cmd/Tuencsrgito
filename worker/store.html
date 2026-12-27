@@ -245,6 +245,9 @@ body:not(.dash) .search{min-width:0;border-radius:24px}
 .push-actions #pushOptIn{background:#174773;color:#fff;border-color:#174773}
 .chat-notice{position:fixed;z-index:1500;top:calc(12px + env(safe-area-inset-top));right:12px;max-width:min(360px,calc(100% - 24px));background:#174773;color:#fff;padding:14px 16px;border-radius:12px;box-shadow:0 6px 20px #102c5055;font-size:15px}
 .chat-notice button{display:block;margin-top:7px;color:#fff;text-decoration:underline}
+.customer-push-prompt{position:fixed;z-index:1450;bottom:calc(12px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(92%,420px);background:#fff;color:#102d50;border:1px solid #cbddec;border-radius:16px;box-shadow:0 8px 28px #14325538;padding:17px;display:grid;gap:9px}
+.customer-push-prompt h3{font-size:18px;line-height:1.2}.customer-push-prompt p,.customer-push-prompt small{font-size:14px;color:#3d5672}.customer-push-prompt .row{flex-wrap:wrap}
+.customer-push-prompt.inside-chat{position:static;transform:none;width:100%;box-shadow:none}
 /* Whole dollars carry the emphasis across the public catalog. */
 .retail-price{display:inline-flex;align-items:flex-start;gap:1px;white-space:nowrap;color:var(--blue);font-weight:760;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.04em}
 .retail-price .retail-dollars{font-size:1em}
@@ -293,7 +296,7 @@ const key=admin?'pos':'bag'
 let all=[],map={},cat=0,limit=20,favs=new Set(read('favs',[])),bag=read(key,{}),onlyFav=false,delivery=0,timer,saleId=read('saleId',null)
 async function api(url,obj){
  const headers={'Content-Type':'application/json'}
- if(url==='chat')headers['x-visitor']=visitor
+ if(url==='chat'||url.startsWith('customer-push/'))headers['x-visitor']=visitor
  const res=await fetch('/api/'+url,{method:obj?'POST':'GET',headers,body:obj?JSON.stringify(obj):undefined,cache:'no-store'})
  const a=await res.json()
  if(!res.ok)throw Error(a.error||'No se pudo completar la operación.')
@@ -526,6 +529,7 @@ document.addEventListener('click',async e=>{
  if(a==='contact')return contact()
  if(a==='startchat')return await openChat()
  if(a==='openchat')return await openChat(id)
+ if(a==='customer-push'&&!admin)return showCustomerPush()
  if(a==='inbox'&&admin&&$('sidebar')){dlg.close();return switchDash('chat')}
  if(a==='inbox'){modal('Mensajes','<div id="threads">Buscando mensajes…</div>');return await checkInbox()}
  if(a==='team'&&owner)return await teamView()
@@ -684,9 +688,9 @@ async function refreshLog(){
 }
 async function openChat(id=''){
  selected=id
- if(!admin&&!visitor){visitor=read('visitor','')||crypto.randomUUID()+crypto.randomUUID();save('visitor',visitor)}
+ if(!admin)getChatVisitor()
  const name=admin?inbox.find(x=>x.id===id)?.name:'Habla con nosotros'
- modal(name||'Mensajes',(admin?button('inbox','','Volver a mensajes','text'):'')+'<div role="log" aria-live="polite" id="chatlog"></div><form class="stack" id="sendchat">'+(admin?'':'<input name="name" placeholder="Tu nombre" aria-label="Tu nombre" maxlength="50" required value="'+esc(read('customer',''))+'">')+'<textarea aria-label="Mensaje" name="body" required maxlength="1000" rows="2" placeholder="Escribe un mensaje…"></textarea><button class="btn">Enviar mensaje</button></form>'+(admin?'':'<small>Vuelve a este chat desde el mismo navegador para leer la respuesta.</small>'))
+ modal(name||'Mensajes',(admin?button('inbox','','Volver a mensajes','text'):'')+'<div role="log" aria-live="polite" id="chatlog"></div><form class="stack" id="sendchat">'+(admin?'':'<input name="name" placeholder="Tu nombre" aria-label="Tu nombre" maxlength="50" required value="'+esc(read('customer',''))+'">')+'<textarea aria-label="Mensaje" name="body" required maxlength="1000" rows="2" placeholder="Escribe un mensaje…"></textarea><button class="btn">Enviar mensaje</button></form>'+(admin?'':button('customer-push','','Avisos de las respuestas','text')+'<small>Vuelve a este chat desde el mismo navegador para leer la respuesta.</small>'))
  $('sendchat').onsubmit=async e=>{
  e.preventDefault();if(chatBusy)return
  const form=e.target,a=Object.fromEntries(new FormData(form));chatBusy=true;form.querySelector('button').disabled=true
@@ -1139,6 +1143,8 @@ setInterval(()=>{if(section==='ai'&&!document.hidden&&!aiBusy)loadAI()},10000)
 
 /* COMMERCE_UI */
 /* ADMIN_PUSH_UI */
+/* CUSTOMER_PUSH_UI */
 $('shopAccountLink').hidden=admin
 load()
+initializeCustomerPush()
 </script></html>

@@ -117,6 +117,7 @@ const storeHandler={async fetch(request,env,ctx){
  if(path.startsWith('/api/admin-push/'))return adminPushRoute(request,env,url,role,email)
  if(path.startsWith('/api/shop/'))return commerceRoute(request,env,url,{owner,email},ctx)
  const visitor=request.headers.get('x-visitor')||''
+ if(path.startsWith('/api/customer-push/'))return customerPushRoute(request,env,url,visitor)
  const hasKey=/^[a-f0-9-]{72}$/.test(visitor)
  const now=Date.now()
  const rows=async(s,...args)=>(await db.prepare(s).bind(...args).all()).results
@@ -226,7 +227,7 @@ const storeHandler={async fetch(request,env,ctx){
   const agent=path==='/api/reply'
   if(agent?!support:!hasKey)return fail('Acceso restringido',403)
   if(typeof a.body!=='string'||!a.body.trim()||a.body.length>1000)return fail()
-  let t=agent?await db.prepare('SELECT id FROM threads WHERE id=?').bind(a.id||'').first():await db.prepare('SELECT id FROM threads WHERE secret=?').bind(visitor).first()
+  let t=agent?await db.prepare('SELECT id,secret FROM threads WHERE id=?').bind(a.id||'').first():await db.prepare('SELECT id FROM threads WHERE secret=?').bind(visitor).first()
   const newThread=!t
   if(!t&&agent)return fail()
   const batch=[]
@@ -240,6 +241,7 @@ const storeHandler={async fetch(request,env,ctx){
   batch.push(db.prepare('INSERT INTO messages (thread,agent,body,ts) VALUES(?,?,?,?)').bind(t.id,agent?1:0,a.body.trim(),now),db.prepare('UPDATE threads SET pending=?,updated=? WHERE id=?').bind(agent?0:1,now,t.id))
   await db.batch(batch)
   if(!agent)queueAdminPush(ctx,env,newThread?'conversation':'message')
+  else queueCustomerReply(ctx,env,t.secret)
   return chatLog(t.id)
  }
  if(!admin)return fail('Acceso restringido',403)

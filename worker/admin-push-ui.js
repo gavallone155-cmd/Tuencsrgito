@@ -53,7 +53,7 @@ function installAdminNotifications(side){
   currentDevice=await worker.pushManager.getSubscription()
   opt.disabled=false
   status.textContent='Activa los avisos para recibirlos también con el administrador cerrado.'
-  if(currentDevice&&Notification.permission==='granted'){
+  if(currentDevice&&Notification.permission==='granted'&&!read('adminPushDisabled',false)){
    await api('admin-push/subscribe',currentDevice.toJSON())
    refresh(true)
   }
@@ -67,6 +67,7 @@ function installAdminNotifications(side){
    const subscription=currentDevice||await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:publicKey})
    await api('admin-push/subscribe',subscription.toJSON())
    currentDevice=subscription
+   save('adminPushDisabled',false)
    refresh(true)
    try{
     await api('admin-push/test',{endpoint:subscription.endpoint,activation:true})
@@ -91,8 +92,8 @@ function installAdminNotifications(side){
   off.disabled=true
   try{
    const device=await (await ready).pushManager.getSubscription()
-   if(device){await api('admin-push/unsubscribe',{endpoint:device.endpoint});await device.unsubscribe()}
-   currentDevice=null
+   if(device)await api('admin-push/unsubscribe',{endpoint:device.endpoint})
+   save('adminPushDisabled',true)
    refresh(false)
   }catch(error){status.textContent=error.message}
   finally{off.disabled=false}

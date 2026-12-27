@@ -14,6 +14,7 @@ sql.exec(fs.readFileSync('drizzle/0006_independent_auth.sql','utf8'))
 sql.exec(fs.readFileSync('drizzle/0007_online_store.sql','utf8'))
 sql.exec(fs.readFileSync('drizzle/0008_admin_push.sql','utf8'))
 sql.exec(fs.readFileSync('drizzle/0009_access_recovery.sql','utf8'))
+sql.exec(fs.readFileSync('drizzle/0010_customer_chat_push.sql','utf8'))
 const env={STORE_OWNER:'test@example.invalid',SETUP_TOKEN:'x'.repeat(40),AUTH_PEPPER:'y'.repeat(64),ASSETS:{fetch(req){let p=new URL(req.url).pathname;const f='dist/assets'+p;return fs.existsSync(f)?new Response(fs.readFileSync(f),{headers:{'content-type':'image/webp'}}):new Response(null,{status:404})}},DB:{prepare(s){
 const st=sql.prepare(s);let params=[]
 return {bind(...x){params=x;return this},all(){return {results:st.all(...params)}},first(){return st.get(...params)},run(){return {meta:st.run(...params)}}}
@@ -531,3 +532,47 @@ assert.match(landing,/Probar en esta página/)
 assert.match(landing,/Tienes un nuevo mensaje en el chat de Tu Encarguito/)
 assert.match(landing,/activation:true/)
 console.log('OK: visible chat alerts, preview and opt-in confirmation')
+
+const customerVisitorA=crypto.randomUUID()+crypto.randomUUID()
+const customerVisitorB=crypto.randomUUID()+crypto.randomUUID()
+const customerHeaders=visitor=>({...pushHeaders,cookie:'','x-visitor':visitor})
+const customerSupportHeaders={...pushHeaders,cookie:testSession('test')}
+const customerDeviceA={...device,endpoint:'https://web.push.apple.com/QATuEncarguitoA'}
+const customerDeviceB={...device,endpoint:'https://fcm.googleapis.com/fcm/send/customer-b'}
+const viaCustomer=(path,body,visitor,ctx)=>pushPost('customer-push/'+path,body,customerHeaders(visitor),ctx)
+assert.equal((await worker.fetch(new Request('https://test.invalid/api/customer-push/key'),env)).status,403)
+assert.equal((await pushPost('customer-push/subscribe',customerDeviceA,{...customerHeaders(customerVisitorA),origin:'https://other.invalid'})).status,403)
+const customerNetwork=globalThis.fetch
+const customerDeliveries=[]
+globalThis.fetch=async(url,options)=>{
+ assert.ok([customerDeviceA.endpoint,customerDeviceB.endpoint].includes(url))
+ assert.equal(options.headers['content-encoding'],'aes128gcm')
+ customerDeliveries.push(url)
+ return new Response(null,{status:201})
+}
+try{
+ assert.equal((await viaCustomer('subscribe',customerDeviceA,customerVisitorA)).status,200)
+ assert.equal((await viaCustomer('subscribe',customerDeviceB,customerVisitorB)).status,200)
+ assert.equal((await viaCustomer('test',{endpoint:customerDeviceB.endpoint},customerVisitorA)).status,502)
+ assert.equal((await viaCustomer('test',{endpoint:customerDeviceA.endpoint},customerVisitorA)).status,200)
+ assert.deepEqual(customerDeliveries,[customerDeviceA.endpoint])
+
+ const pending=[]
+ const background={waitUntil(task){pending.push(task)}}
+ assert.equal((await pushPost('chat',{name:'Prueba cliente A',body:'Prueba de mi chat'},customerHeaders(customerVisitorA),background)).status,200)
+ const thread=sql.prepare('SELECT id FROM threads WHERE secret=?').get(customerVisitorA)
+ assert.ok(thread?.id)
+ assert.equal((await pushPost('reply',{id:thread.id,body:'Respuesta de prueba'},customerSupportHeaders,background)).status,200)
+ await Promise.all(pending.splice(0))
+ assert.deepEqual(customerDeliveries,[customerDeviceA.endpoint,customerDeviceA.endpoint])
+ assert.equal((await viaCustomer('unsubscribe',{endpoint:customerDeviceA.endpoint},customerVisitorB)).status,200)
+ assert.equal((await viaCustomer('test',{endpoint:customerDeviceA.endpoint},customerVisitorA)).status,200)
+ assert.equal((await viaCustomer('unsubscribe',{endpoint:customerDeviceA.endpoint},customerVisitorA)).status,200)
+ assert.equal((await pushPost('reply',{id:thread.id,body:'Respuesta tras desactivar'},customerSupportHeaders,background)).status,200)
+ await Promise.all(pending)
+ assert.deepEqual(customerDeliveries,[customerDeviceA.endpoint,customerDeviceA.endpoint,customerDeviceA.endpoint])
+}finally{globalThis.fetch=customerNetwork}
+const sharedWorker=await (await publicRequest('/admin-sw.js')).text()
+assert.match(sharedWorker,/\/\?chat=1/)
+assert.match(landing,/¿Quieres activar las notificaciones de Tu Encarguito\?/)
+console.log('OK: customer chat push opt-in, per-conversation isolation, opt-out, iPhone endpoint and conversation deep link')

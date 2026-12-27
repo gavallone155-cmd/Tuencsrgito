@@ -12,11 +12,20 @@ self.addEventListener('push',event=>{
 self.addEventListener('notificationclick',event=>{
  event.notification.close()
  const path=event.notification.data?.target
- const target=new URL(['/admin','/admin#chat','/admin#web-orders','/admin#avisos'].includes(path)?path:'/admin',self.location.origin).href
+ const allowed=['/admin','/admin#chat','/admin#web-orders','/admin#avisos','/','/?chat=1']
+ const target=new URL(allowed.includes(path)?path:'/',self.location.origin)
+ const isAdmin=target.pathname==='/admin'
  event.waitUntil((async()=>{
   const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true})
-  const admin=windows.find(client=>new URL(client.url).pathname==='/admin')
-  if(admin){await admin.navigate(target);return admin.focus()}
-  return self.clients.openWindow(target)
+  const matching=windows.find(client=>{
+   const url=new URL(client.url)
+   if(url.origin!==target.origin)return false
+   return isAdmin?url.pathname==='/admin':url.pathname==='/'||url.pathname==='/catalogo'||url.pathname.startsWith('/producto/')
+  })
+  if(matching){
+   await matching.navigate(target.href)
+   return matching.focus()
+  }
+  return self.clients.openWindow(target.href)
  })())
 })
