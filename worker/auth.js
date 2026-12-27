@@ -42,7 +42,7 @@ const escapeAuth=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').rep
 function loginPage(mode,message='',status=200,retryToken=''){
  const setup=mode==='setup',activation=mode==='activate',title=setup?'Configurar cuenta propietaria':activation?'Activar tu acceso':'Acceso al equipo'
  const validRetry=/^[a-f0-9]{64}$/.test(retryToken)?retryToken:''
- const fields=activation?'<div id="activation-code"><label>Código de activación<input id="token" name="token" type="text" value="'+validRetry+'" required autocomplete="off" spellcheck="false" autocapitalize="none" maxlength="64"></label><p>Si el enlace no se abrió correctamente, pega el código privado de tu correo.</p></div><script>const tokenInput=document.getElementById("token");const fragment=location.hash.slice(1);if(/^[a-f0-9]{64}$/.test(fragment))tokenInput.value=fragment;if(/^[a-f0-9]{64}$/.test(tokenInput.value)){tokenInput.type="hidden";document.getElementById("activation-code").hidden=true}</script>':'<label>Correo electrónico<input name="email" type="email" required autocomplete="username" maxlength="180"></label>'+(setup?'<label>Código de instalación<input name="token" type="password" required autocomplete="off"></label>':'')
+ const fields=activation?(validRetry?'<input id="token" name="token" type="hidden" value="'+validRetry+'"><script>if(location.search)history.replaceState(null,"","/activate")</script>':'<div id="activation-code"><label>Código de activación<input id="token" name="token" type="text" value="'+validRetry+'" required autocomplete="off" spellcheck="false" autocapitalize="none" maxlength="64"></label><p>Si el enlace no se abrió correctamente, pega el código privado de tu correo.</p></div><script>const tokenInput=document.getElementById("token");const fragment=location.hash.slice(1);if(/^[a-f0-9]{64}$/.test(fragment))tokenInput.value=fragment;if(/^[a-f0-9]{64}$/.test(tokenInput.value)){tokenInput.type="hidden";document.getElementById("activation-code").hidden=true}</script>'):'<label>Correo electrónico<input name="email" type="email" required autocomplete="username" maxlength="180"></label>'+(setup?'<label>Código de instalación<input name="token" type="password" required autocomplete="off"></label>':'')
  return new Response('<!DOCTYPE html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+' | Tu Encarguito</title><style>body{background:#eef2f4;font:16px system-ui;color:#14334e;display:grid;place-items:center;min-height:100vh;margin:0;padding:14px;box-sizing:border-box}main{width:min(420px,100%);background:#fff;border-radius:18px;padding:27px;box-sizing:border-box;box-shadow:0 8px 40px #1233}img{width:70px;height:70px;object-fit:contain}h1{font-size:25px;margin:12px 0}label{display:grid;gap:7px;margin:13px 0;font-weight:600}input{font:inherit;padding:12px;border:1px solid #b9cbd7;border-radius:8px;box-sizing:border-box;width:100%}.password-row{position:relative}.password-row input{padding-right:92px}.password-row button{position:absolute;right:5px;top:5px;width:auto;margin:0;padding:8px 9px;font-size:13px;background:#e8eef4;color:#14334e}button{width:100%;border:0;border-radius:8px;background:#176e67;color:white;font:700 16px system-ui;padding:12px;margin-top:10px}a{display:inline-block;color:#235c86;margin-top:15px}p{font-size:14px;line-height:1.5;color:#526978}.error{color:#a42525}</style><main><img src="/foto/logo" alt="Tu Encarguito"><h1>'+title+'</h1><p>Tu Encarguito USA · Valera</p>'+(message?'<p class="error" role="alert">'+escapeAuth(message)+'</p>':'')+'<form method="post" action="/'+mode+'">'+fields+'<label for="password">Contraseña</label><div class="password-row"><input id="password" name="password" type="password" required '+(setup||activation?'minlength="8" autocomplete="new-password"':'autocomplete="current-password"')+' maxlength="128"><button type="button" id="toggle-password" aria-controls="password" aria-pressed="false">Mostrar</button></div><script>const toggle=document.getElementById("toggle-password"),password=document.getElementById("password");toggle.addEventListener("click",()=>{const show=password.type==="password";password.type=show?"text":"password";toggle.textContent=show?"Ocultar":"Mostrar";toggle.setAttribute("aria-pressed",String(show))});</script>'+(setup||activation?'<p>Elige una contraseña de al menos 8 caracteres.</p>':'')+'<button>'+ (setup?'Configurar cuenta':activation?'Activar acceso':'Iniciar sesión')+'</button></form><a href="/">Volver a la tienda</a></main></html>',{status,headers:shellHeaders})
 }
 const redirectAuth=(path,cookie)=>new Response(null,{status:303,headers:{location:path,'cache-control':'no-store',...(cookie?{'set-cookie':cookie}:{})}})
@@ -53,7 +53,16 @@ async function authRoutes(req,env,url){
   return redirectAuth('/login',authCookie('',0))
  }
  if(!['/login','/setup','/activate'].includes(path))return null
- if(req.method==='GET')return loginPage(mode)
+ if(req.method==='GET'){
+  if(mode==='activate'&&url.searchParams.has('key')){
+   const key=url.searchParams.get('key')||''
+   if(!/^[a-f0-9]{64}$/.test(key))return loginPage(mode,'Enlace de activación no válido. Abre el correo más reciente.',403)
+   const invite=await db.prepare('SELECT email FROM auth_invites WHERE token_hash=? AND expires>?').bind(await sha(key),Date.now()).first()
+   if(!invite||!await permitted(invite.email,env))return loginPage(mode,'Enlace no válido o vencido. Abre el correo más reciente.',403)
+   return loginPage(mode,'',200,key)
+  }
+  return loginPage(mode)
+ }
  if(!env.AUTH_PEPPER||String(env.AUTH_PEPPER).length<32)return loginPage(mode,'El propietario debe configurar el servicio de acceso.',503)
  if(req.method!=='POST'||req.headers.get('origin')!==url.origin)return loginPage(mode,'Solicitud no válida.',403)
  if(!await rateLimit(req,env,mode))return loginPage(mode,'Demasiados intentos. Espera 15 minutos.',429)
@@ -91,5 +100,5 @@ async function makeInvite(env,who,origin){
  if(!await permitted(who,env))throw Error('Registra primero al empleado en Usuarios y roles.')
  const token=randomToken()
  await env.DB.prepare('INSERT INTO auth_invites VALUES(?,?,?) ON CONFLICT(email) DO UPDATE SET token_hash=excluded.token_hash,expires=excluded.expires').bind(await sha(token),who,Date.now()+24*3600000).run()
- return {url:origin+'/activate#'+token,expiresHours:24}
+ return {url:origin+'/activate?key='+token,expiresHours:24}
 }
