@@ -219,7 +219,8 @@ assert.equal(new URL(noTrust.headers.get('location')).pathname,'/login')
 async function authPost(path,fields,ip='127.0.0.1'){
  return worker.fetch(new Request('https://test.invalid'+path,{method:'POST',headers:{origin:'https://test.invalid','content-type':'application/x-www-form-urlencoded','CF-Connecting-IP':ip},body:new URLSearchParams(fields)}),env)
 }
-const pwd='private-test-passphrase-123'
+const pwd='T3st!abc'
+assert.equal((await authPost('/setup',{email:'test@example.invalid',token:env.SETUP_TOKEN,password:'1234567'})).status,400)
 assert.equal((await authPost('/setup',{email:'test@example.invalid',token:'wrong',password:pwd})).status,403)
 assert.equal((await authPost('/setup',{email:'test@example.invalid',token:env.SETUP_TOKEN,password:pwd})).status,303)
 assert.equal((await authPost('/setup',{email:'test@example.invalid',token:env.SETUP_TOKEN,password:pwd})).status,409)
@@ -231,6 +232,7 @@ assert.match(good.headers.get('set-cookie'),/Secure; HttpOnly; SameSite=Lax/)
 assert.equal((await worker.fetch(new Request('https://test.invalid/admin',{headers:{cookie}}),env)).status,200)
 const invitation=await visit('test','invite',{email:'sister@example.invalid'})
 const oneTime=invitation.url.split('#')[1]
+assert.equal((await authPost('/activate',{token:oneTime,password:'1234567'},'127.0.0.2')).status,400)
 assert.equal((await authPost('/activate',{token:oneTime,password:pwd},'127.0.0.2')).status,303)
 assert.equal((await authPost('/activate',{token:oneTime,password:pwd},'127.0.0.2')).status,403)
 assert.equal((await authPost('/login',{email:'sister@example.invalid',password:pwd},'127.0.0.2')).status,303)
