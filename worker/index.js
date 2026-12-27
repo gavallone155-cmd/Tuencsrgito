@@ -354,6 +354,11 @@ const storeHandler={async fetch(request,env){
 // Only public storefront pages and photos on the official domain may be indexed.
 export default {async fetch(request,env){
  const url=new URL(request.url),path=url.pathname
+ // Canonical HTTPS hostname: Cloudflare manages certificates for both Custom Domains.
+ if(url.hostname==='www.tuencargito.com'||(url.hostname==='tuencargito.com'&&url.protocol!=='https:')){
+  url.hostname='tuencargito.com';url.protocol='https:';url.port=''
+  return new Response(null,{status:308,headers:{Location:url.href,'cache-control':'public,max-age=3600'}})
+ }
  const publicPage=path==='/'||path==='/catalogo'||path==='/robots.txt'||path==='/sitemap.xml'||path.startsWith('/foto/')||path.startsWith('/producto/')
  const routed=request.method==='HEAD'&&publicPage?new Request(request.url,{method:'GET',headers:request.headers}):request
  const response=await storeHandler.fetch(routed,env)

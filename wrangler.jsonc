@@ -19,5 +19,15 @@
     "STORE_ADMIN": ""
   },
   "workers_dev": true,
-  "keep_vars": true
+  "keep_vars": true,
+  "routes": [
+    {
+      "pattern": "tuencargito.com",
+      "custom_domain": true
+    },
+    {
+      "pattern": "www.tuencargito.com",
+      "custom_domain": true
+    }
+  ]
 }

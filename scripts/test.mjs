@@ -263,3 +263,15 @@ assert.equal((await publicRequest('/admin')).headers.get('x-robots-tag'),'noinde
 assert.equal((await publicRequest('/api/catalog')).headers.get('x-robots-tag'),'noindex, nofollow')
 assert.equal((await publicRequest('/','tuencargito.com','HEAD')).status,200)
 console.log('OK: public SEO metadata, local business data, sitemap, product pages, index controls and private-route protection')
+
+const www=await publicRequest('/catalogo?origen=google','www.tuencargito.com')
+assert.equal(www.status,308)
+assert.equal(www.headers.get('location'),'https://tuencargito.com/catalogo?origen=google')
+const http=await worker.fetch(new Request('http://tuencargito.com/admin'),env)
+assert.equal(http.status,308)
+assert.equal(http.headers.get('location'),'https://tuencargito.com/admin')
+for(const file of ['wrangler.jsonc','wrangler.template.json']){
+ const config=JSON.parse(fs.readFileSync(file,'utf8'))
+ assert.deepEqual(config.routes,[{pattern:'tuencargito.com',custom_domain:true},{pattern:'www.tuencargito.com',custom_domain:true}])
+}
+console.log('OK: custom domains declared in deployment configuration; HTTPS and www redirect')
