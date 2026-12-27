@@ -1,6 +1,7 @@
 let shopAccount=null, webOrderId=null, scanReader=null, scanRun=0
 const codeOf=item=>'TE-'+item.id.replaceAll('-','').slice(0,12).toUpperCase()
-const findCode=code=>{const value=code.trim().toUpperCase();return all.find(item=>codeOf(item)===value||item.barcode?.toUpperCase()===value)}
+const scannedKey=value=>{const code=String(value??'').trim().toUpperCase();return /^\d{8,14}$/.test(code)?code.replace(/^0+(?=\d)/,''):code}
+const findCode=code=>{const value=scannedKey(code);return value?all.find(item=>codeOf(item)===value||scannedKey(item.barcode)===value):null}
 
 function renderRails(list){
  const region=$('categoryRails')
@@ -85,12 +86,37 @@ function stopScan(){
 }
 dlg.addEventListener('close',stopScan)
 function scannerFields(){
- return '<div class="row scan-fields"><input id="scanValue" aria-label="Código de barras" placeholder="Escanea o escribe el código" autocomplete="off"><button type="button" id="scanApply" class="dashghost">Agregar</button><button type="button" id="scanCamera" class="dashghost">Usar cámara</button></div><video id="scanVideo" playsinline muted hidden></video><small id="scanStatus" aria-live="polite"></small>'
+ return '<div class="row scan-fields"><input id="scanValue" aria-label="Código de barras" placeholder="Escanea o escribe el código" autocomplete="off"><button type="button" id="scanApply" class="dashghost">Agregar</button><button type="button" id="scanCamera" class="dashghost">Usar cámara</button></div><video id="scanVideo" playsinline muted hidden></video><small id="scanStatus" aria-live="polite"></small><div id="claimBarcode" hidden></div>'
 }
 let scannerLibrary
 function bindScanner(accept){
  const input=$('scanValue'),status=$('scanStatus'),video=$('scanVideo'),camera=$('scanCamera')
- const submit=value=>{const item=findCode(value);if(!item){status.textContent='Código no encontrado. Puedes asignar el código del empaque en Inventario.';return}
+ const claim=$('claimBarcode')
+ const submit=value=>{
+  const item=findCode(value)
+  claim.hidden=true
+  if(!item){
+   const barcode=scannedKey(value)
+   status.textContent='Código sin asignar.'
+   if(!['owner','manager'].includes(role)||!/^[A-Z0-9._-]{3,64}$/.test(barcode))return
+   stopScan();video.hidden=true;camera.textContent='Usar cámara'
+   claim.hidden=false
+   claim.innerHTML='<div class="stack"><label>Buscar el producto y la talla del empaque<input id="claimSearch" type="search"></label><label>Producto<select id="claimItem"></select></label><button type="button" class="dashcta" id="claimSave">Vincular código '+esc(barcode)+'</button></div>'
+   const draw=()=>{
+    const terms=norm($('claimSearch').value.trim()).split(/\s+/)
+    const matches=all.filter(x=>!x.barcode&&terms.every(term=>norm(x.n+' '+(x.brand||'')+' '+codeOf(x)).includes(term)))
+    $('claimItem').innerHTML='<option value="">Selecciona el producto exacto</option>'+matches.slice(0,40).map(x=>'<option value="'+esc(x.id)+'">'+esc(x.n)+' · '+esc(x.c)+' · '+codeOf(x)+'</option>').join('')
+   }
+   $('claimSearch').oninput=draw
+   $('claimSave').onclick=async e=>{
+    const id=$('claimItem').value
+    if(!id){status.textContent='Selecciona el producto exacto.';return}
+    e.currentTarget.disabled=true
+    try{await api('barcode',{id,barcode});await load();claim.hidden=true;status.textContent='Código guardado. Vuelve a escanear para agregar el producto.';input.value='';input.focus()}
+    catch(err){status.textContent=err.message;$('claimSave').disabled=false}
+   }
+   draw();$('claimSearch').focus();return
+  }
   status.textContent=accept(item)?item.n+' agregado.':'Revisa las existencias.';input.value='';input.focus()
  }
  input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();submit(input.value)}}

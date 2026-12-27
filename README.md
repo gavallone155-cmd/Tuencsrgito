@@ -4,9 +4,9 @@ Código editable de la tienda de Valera. Incluye el catálogo de 803 productos, 
 
 ## Publicar actualizaciones desde GitHub
 
-En **Settings → Secrets and variables → Actions**, configura una vez el secreto `CLOUDFLARE_API_TOKEN` con permiso para publicar en el Worker `tu-encarguito` y la variable `CLOUDFLARE_ACCOUNT_ID` de la cuenta que aloja `www.tuencargito.com`. Guarda el token únicamente como secreto de Actions.
+En **Settings → Environments → produccion**, configura una vez el secreto `CLOUDFLARE_API_TOKEN` con permiso para publicar en el Worker `tu-encarguito` y leer el esquema de su base D1 y la variable `CLOUDFLARE_ACCOUNT_ID` de la cuenta que aloja `www.tuencargito.com`. Guarda el token únicamente como secreto de Actions.
 
-El flujo **Publicar Tu Encarguito** prueba y publica los cambios de `main`. Para publicar esa rama manualmente, abre **Actions → Publicar Tu Encarguito → Run workflow**. El proceso verifica el dominio, conserva la conexión D1 y las credenciales de producción y publica el código y los archivos de la tienda. Aplica por separado las migraciones D1 si una actualización futura cambia el esquema.
+El flujo **Publicar Tu Encarguito** prueba y publica los cambios de `produccion`. Sube las actualizaciones de la tienda a esa rama. Para lanzar el flujo manualmente, abre **Actions → Publicar Tu Encarguito → Run workflow** y selecciona `produccion`. El proceso verifica el dominio, conserva la conexión D1 y las credenciales de producción y publica el código y los archivos de la tienda. Aplica `0007_online_store.sql` en la D1 existente antes de habilitar este despliegue. Aplica por separado las migraciones D1 si una actualización futura cambia el esquema.
 
 ## Despliegue asistido
 

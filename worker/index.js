@@ -5,10 +5,12 @@ const paymentMethods=['Pago móvil','Zelle','Transferencia','Efectivo USD','Efec
 const orderStates=['pending','ordered','transit','ready','delivered','cancelled']
 const validDay=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d
 const categories=['Ropa','Calzado','Bolsos','Accesorios','Belleza','Infantil','Hogar','Tecnología','Otros']
+const barcodeKey=value=>{const code=String(value??'').trim().toUpperCase();return /^\d{8,14}$/.test(code)?code.replace(/^0+(?=\d)/,''):code}
 async function inventory(db){
  const items=new Map(catalog.map(x=>[x.id,{...x,stock:null,promo:null,rev:0}]))
  const {results}=await db.prepare('SELECT * FROM products').all()
  for(const x of results)items.set(x.id,{...items.get(x.id),...x})
+ for(const item of items.values())item.barcode=item.barcode||catalogBarcodes[item.id]||null
  // Preserve inventory and custom photos from D1. Move the old packshot to the end.
  for(const [id,{images}] of Object.entries(productViews)){
   const item=items.get(id)
@@ -296,8 +298,16 @@ const storeHandler={async fetch(request,env){
   await db.prepare('INSERT INTO expenses VALUES(?,?,?,?)').bind(crypto.randomUUID(),a.day,a.label.trim(),a.amount).run()
   return json({ok:true})
  }
- if(!owner&&!(path==='/api/stock' &&support)&&path!=='/api/sale')return fail('Acceso restringido',403)
+ if(!owner&&!(['/api/stock','/api/barcode'].includes(path)&&support)&&path!=='/api/sale')return fail('Acceso restringido',403)
  const items=await inventory(db)
+ if(path==='/api/barcode'){
+  const item=items.get(a.id),barcode=barcodeKey(a.barcode)
+  if(!item||!/^[A-Z0-9._-]{3,64}$/.test(barcode))return fail('Elige un producto y revisa el código.')
+  if([...items.values()].some(other=>other.id!==item.id&&barcodeKey(other.barcode)===barcode))return fail('El código pertenece a otro producto.',409)
+  if(item.barcode&&barcodeKey(item.barcode)!==barcode)return fail('El producto ya tiene un código. Edítalo en Inventario si hace falta corregirlo.',409)
+  const result=await db.prepare('INSERT INTO products (id,n,c,p,img,stock,promo,rev,cost,barcode) VALUES(?,?,?,?,?,?,?,1,?,?) ON CONFLICT(id) DO UPDATE SET barcode=excluded.barcode,rev=products.rev+1 WHERE products.rev=?').bind(item.id,item.n,item.c,item.p,item.img,item.stock,item.promo,item.cost??null,barcode,item.rev).run()
+  return result.meta.changes?json({barcode}):fail('El catálogo cambió. Actualiza y vuelve a escanear.',409)
+ }
  if(path==='/api/stock'){
   const x=items.get(a.id)
   if(!x||x.rev!==a.rev||!Number.isInteger(a.stock)||a.stock<0||a.stock>100000)return fail('Revisa las existencias y actualiza la página.')
@@ -312,9 +322,9 @@ const storeHandler={async fetch(request,env){
   if(typeof a.n!=='string'||!a.n.trim()||a.n.length>120||!categories.includes(a.c)||!validPrice(a.p)||!(a.promo===null||validPrice(a.promo)&&a.promo<a.p)||!(a.stock===null||Number.isInteger(a.stock)&&a.stock>=0&&a.stock<=100000))return fail()
   if(typeof a.img!=='string'||a.img.length>1500||!(old&&a.img===old.img||/^https:\/\/[^\s]+$/i.test(a.img)&&URL.canParse(a.img)))return fail('Usa un enlace HTTPS de la foto.')
   const id=old?.id||crypto.randomUUID()
-  const barcode=a.barcode===undefined?old?.barcode||null:String(a.barcode||'').trim()||null
+  const barcode=a.barcode===undefined?old?.barcode||null:barcodeKey(a.barcode)||null
   if(barcode&&!/^[a-z0-9._-]{3,64}$/i.test(barcode))return fail('Revisa el código de barras.')
-  if(barcode&&await db.prepare('SELECT id FROM products WHERE barcode=? AND id<>?').bind(barcode,id).first())return fail('Ese código ya está asignado.',409)
+  if(barcode&&[...items.values()].some(item=>item.id!==id&&barcodeKey(item.barcode)===barcode))return fail('Ese código ya está asignado.',409)
   const result=await db.prepare('INSERT INTO products (id,n,c,p,img,stock,promo,rev,cost,barcode) VALUES(?,?,?,?,?,?,?,1,?,?) ON CONFLICT(id) DO UPDATE SET barcode=excluded.barcode,cost=excluded.cost,n=excluded.n,c=excluded.c,p=excluded.p,img=excluded.img,stock=excluded.stock,promo=excluded.promo,rev=products.rev+1 WHERE products.rev=?').bind(id,a.n.trim(),a.c,a.p,a.img,a.stock,a.promo,a.cost??null,barcode,old?.rev||0).run()
   return result.meta.changes?json({id}):fail('Actualiza el catálogo.',409)
  }

@@ -39,6 +39,15 @@ if (!database?.id || settings.bindings.some(binding => ![...retainedTypes, 'asse
   throw new Error('La configuración de producción tiene bindings que este despliegue no puede conservar.');
 }
 
+const schema = await request(`/d1/database/${database.id}/query`, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ sql: 'SELECT p.barcode FROM products p CROSS JOIN shop_settings CROSS JOIN shop_orders CROSS JOIN shop_customers CROSS JOIN shop_sessions LIMIT 0' }),
+});
+if (!schema.every(statement => statement.success)) {
+  throw new Error('Aplica la migración 0007 de la tienda antes de publicar.');
+}
+
 const manifest = {};
 const filesByHash = new Map();
 for (const entry of await readdir(assetsDirectory, { recursive: true, withFileTypes: true })) {

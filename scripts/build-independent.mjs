@@ -37,6 +37,6 @@ if(originalDir){
 }
 const icons=JSON.parse(fs.readFileSync('worker/app-icons.json','utf8'))
 for(const [name,data] of Object.entries(icons))fs.writeFileSync(path.join(out,'assets','app-'+name),Buffer.from(data,'base64'))
-const source='const productViews='+JSON.stringify(views)+';\nconst catalog='+catalog+';\nconst page='+JSON.stringify(page)+';\n'+fs.readFileSync('worker/auth.js','utf8')+'\n'+fs.readFileSync('worker/seo.js','utf8')+'\n'+fs.readFileSync('worker/bcv.js','utf8')+'\n'+fs.readFileSync('worker/commerce.js','utf8')+'\n'+fs.readFileSync('worker/index.js','utf8')
+const source='const catalogBarcodes='+fs.readFileSync('worker/manufacturer-barcodes.json','utf8')+';\nconst productViews='+JSON.stringify(views)+';\nconst catalog='+catalog+';\nconst page='+JSON.stringify(page)+';\n'+fs.readFileSync('worker/auth.js','utf8')+'\n'+fs.readFileSync('worker/seo.js','utf8')+'\n'+fs.readFileSync('worker/bcv.js','utf8')+'\n'+fs.readFileSync('worker/commerce.js','utf8')+'\n'+fs.readFileSync('worker/index.js','utf8')
 fs.writeFileSync(out+'/server/index.js',source)
 console.log('Compilado: '+Object.keys(photos).length+' imágenes y Worker independiente.')

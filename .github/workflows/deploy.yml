@@ -2,7 +2,7 @@ name: Publicar Tu Encarguito
 
 on:
   push:
-    branches: [main]
+    branches: [produccion]
   workflow_dispatch:
 
 permissions:
@@ -14,8 +14,9 @@ concurrency:
 
 jobs:
   publish:
-    if: github.repository == 'gavallone155-cmd/Tuencsrgito' && github.ref == 'refs/heads/main'
+    if: github.repository == 'gavallone155-cmd/Tuencsrgito' && github.ref == 'refs/heads/produccion'
     runs-on: ubuntu-latest
+    environment: produccion
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
