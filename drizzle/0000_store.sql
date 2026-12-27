@@ -1,0 +1,3 @@
+CREATE TABLE products (id TEXT PRIMARY KEY, n TEXT NOT NULL, c TEXT NOT NULL, p REAL NOT NULL, img TEXT NOT NULL, stock INTEGER CHECK (stock IS NULL OR stock>=0), promo REAL, rev INTEGER NOT NULL);
+--> statement-breakpoint
+CREATE TABLE sales (id TEXT PRIMARY KEY, created TEXT NOT NULL, items TEXT NOT NULL, total REAL NOT NULL, method TEXT NOT NULL);

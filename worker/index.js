@@ -1,0 +1,351 @@
+const json=(data,status=200)=>Response.json(data,{status,headers:{'cache-control':'private, no-store'}})
+const fail=(msg='Revisa los datos.',status=400)=>json({error:msg},status)
+const validPrice=p=>Number.isFinite(p)&&p>=0.01&&p<1000000&&Math.abs(p*100-Math.round(p*100))<0.000001
+const paymentMethods=['Pago móvil','Zelle','Transferencia','Efectivo USD','Efectivo Bs','Punto de venta','Otro']
+const orderStates=['pending','ordered','transit','ready','delivered','cancelled']
+const validDay=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d
+const categories=['Ropa','Calzado','Bolsos','Accesorios','Belleza','Infantil','Hogar','Tecnología','Otros']
+async function inventory(db){
+ const items=new Map(catalog.map(x=>[x.id,{...x,stock:null,promo:null,rev:0}]))
+ const {results}=await db.prepare('SELECT * FROM products').all()
+ for(const x of results)items.set(x.id,{...items.get(x.id),...x})
+ return items
+}
+const encodeText=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+async function storefront(db){
+ const items=[...(await inventory(db)).values()].filter(x=>x.stock!==0).slice(0,8)
+ const cards=items.map(x=>{
+  const name=encodeText(x.n),src=encodeText(x.img)
+  return '<article class="tile"><div class="picture"><img fetchpriority="high" src="'+src+'" alt="'+name+'"></div><div class="info"><div class="item"><b>'+name+'</b><span class="price">$'+(x.promo??x.p).toFixed(2)+'</span></div></div></article>'
+ }).join('')
+ return page.replace('<!--first-products-->',()=>cards)
+}
+const reportMoney=n=>'$'+Number(n||0).toFixed(2)
+const normalize=q=>q.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+function reportPeriod(question,now){
+ const today=new Date(now-14400000).toISOString().slice(0,10)
+ const shift=n=>new Date(Date.parse(today+'T00:00:00Z')+n*86400000).toISOString().slice(0,10)
+ const dates=question.match(/\b\d{4}-\d{2}-\d{2}\b/g)||[]
+ if(dates.length&&dates.every(d=>Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d)){const start=dates[0],end=dates[1]||start;return {start,end,label:start===end?start:start+' al '+end}}
+ const month=question.match(/\b(\d{4})-(0[1-9]|1[0-2])\b/)
+ if(month){const [year,m]=month.slice(1).map(Number);return {start:month[0]+'-01',end:new Date(Date.UTC(year,m,0)).toISOString().slice(0,10),label:month[0]}}
+ const names=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre']
+ const named=names.findIndex(n=>new RegExp('\\b'+n+'\\b').test(question))
+ if(named>=0){const y=Number(question.match(/\b(20\d{2})\b/)?.[1]||today.slice(0,4));const m=String(named+1).padStart(2,'0');return {start:y+'-'+m+'-01',end:new Date(Date.UTC(y,named+1,0)).toISOString().slice(0,10),label:names[named]+' '+y}}
+ if(/ayer/.test(question))return {start:shift(-1),end:shift(-1),label:'Ayer · '+shift(-1)}
+ if(/semana/.test(question)){const offset=(new Date(today+'T00:00:00Z').getUTCDay()+6)%7;return {start:shift(-offset),end:today,label:'Esta semana · '+shift(-offset)+' al '+today}}
+ if(/mes pasado|mes anterior/.test(question)){const d=new Date(today+'T00:00:00Z');d.setUTCDate(0);const end=d.toISOString().slice(0,10);return {start:end.slice(0,7)+'-01',end,label:'Mes pasado · '+end.slice(0,7)}}
+ if(/mes|mensual/.test(question))return {start:today.slice(0,7)+'-01',end:today,label:'Este mes · '+today.slice(0,7)}
+ return {start:today,end:today,label:'Hoy · '+today}
+}
+async function generateReport(question,room,db,rows,now){
+ const q=normalize(question)
+ const privateRoom=room==='owners'
+ if(/cuentas? por cobrar|saldo (pendiente|por cobrar)|credito|abonos?/.test(q)){
+  if(!privateRoom)return 'Los saldos financieros y abonos están disponibles en el grupo privado de Administración.'
+  const x=(await rows("SELECT coalesce(sum(round(s.total*100)-(SELECT coalesce(sum(amount),0) FROM account_payments WHERE kind='sale' AND target=s.id)),0) AS balance FROM sales s WHERE method='Crédito'"))[0]
+  const y=(await rows("SELECT coalesce(sum(e.total_cents-(SELECT coalesce(sum(amount),0) FROM account_payments WHERE kind='encargo' AND target=e.id)),0) AS balance FROM encargos e WHERE status<>'cancelled'"))[0]
+  return 'Cuentas por cobrar actuales\n• Ventas a crédito: '+reportMoney(x.balance/100)+'\n• Pedidos por encargo: '+reportMoney(y.balance/100)+'\n• Saldo total: '+reportMoney((x.balance+y.balance)/100)
+ }
+ if(/encargo|pedidos/.test(q)){
+  const status=await rows('SELECT status,count(*) AS qty FROM encargos GROUP BY status')
+  const names={pending:'Pendientes',ordered:'Comprados',transit:'En tránsito',ready:'Listos',delivered:'Entregados',cancelled:'Cancelados'}
+  return 'Pedidos por encargo actuales\n'+(status.length?status.map(x=>'• '+names[x.status]+': '+x.qty).join('\n'):'No hay encargos registrados.')
+ }
+ const finance=/\b(vent|vend|gananc|benefic|utilidad|cost|gast|ingreso|factur|rentab|saldo|cobr|pag|zelle|efectivo|bolivar|reporte|resumen|cierre|balance|contab|profit)/.test(q)
+ const stock=/inventario|stock|existencia|agotado|productos disponibles|mercancia/.test(q)
+ const pending=/mensaje|chat|atencion|pendiente|consulta/.test(q)
+ const best=/mas vendid|top producto|ranking|mejor producto/.test(q)
+ if(!privateRoom&&finance&&!best&&!stock&&!pending)return 'Los importes, las ventas totales, los costos y las ganancias se consultan en el grupo privado de Administración. Aquí puedo informar sobre inventario, productos más vendidos (unidades) y mensajes sin responder.'
+ if(stock){
+  const items=[...(await inventory(db)).values()]
+  const low=items.filter(i=>i.stock>0&&i.stock<=3).sort((a,b)=>a.stock-b.stock)
+  const zero=items.filter(i=>i.stock===0)
+  const missing=items.filter(i=>i.stock==null).length
+  return ['Informe de existencias actual','• Productos en catálogo: '+items.length,'• Con existencia confirmada: '+(items.length-zero.length-missing),'• Agotados: '+zero.length,'• Con 1 a 3 unidades: '+low.length,'• Existencia sin confirmar: '+missing,...(low.length?['','Prioridad de reposición:',...low.slice(0,8).map(i=>'• '+i.n+' — '+i.stock+' unidades')]:[]),'','Revisa el inventario antes de confirmar disponibilidad.'].join('\n')
+ }
+ if(pending&&(!finance||!privateRoom)){const inbox=(await rows('SELECT count(*) AS num FROM threads WHERE pending=1'))[0];return 'Atención al cliente ahora: '+inbox.num+' conversaciones pendientes de respuesta.'}
+ const {start,end,label}=reportPeriod(q,now)
+ if(start>end)return 'La fecha inicial debe ser anterior a la fecha final.'
+ const period="substr(datetime(created,'-4 hours'),1,10) BETWEEN ? AND ?"
+ if(best){
+  const top=await rows("SELECT json_extract(j.value,'$.n') AS name,sum(CAST(json_extract(j.value,'$.q') AS INTEGER)) AS qty FROM sales,json_each(sales.items) j WHERE "+period+" GROUP BY 1 ORDER BY qty DESC,name LIMIT 5",start,end)
+  return 'Productos más vendidos · '+label+'\n'+(top.length?top.map((x,i)=>(i+1)+'. '+x.name+' — '+x.qty+' unidades').join('\n'):'No se han registrado ventas en este período.')
+ }
+ if(finance&&privateRoom){
+  const a=(await rows('SELECT count(*) AS qty,coalesce(sum(total),0) AS total,count(margin) AS known,coalesce(sum(margin),0) AS margin FROM sales WHERE '+period,start,end))[0]
+  const e=(await rows('SELECT coalesce(sum(amount),0) AS expenses,count(*) AS qty FROM expenses WHERE day BETWEEN ? AND ?',start,end))[0]
+  const methods=await rows('SELECT method,sum(total) AS amount,count(*) AS qty FROM sales WHERE '+period+' GROUP BY method ORDER BY amount DESC',start,end)
+  const full=a.qty===a.known
+  return ['Reporte financiero · '+label,'• Ventas registradas (contado y crédito): '+reportMoney(a.total)+' ('+a.qty+' operaciones)','• Costo de mercancía: '+(full?reportMoney(a.total-a.margin):'Pendiente'),'• Ganancia bruta: '+(full?reportMoney(a.margin):'Pendiente'),'• Gastos registrados: '+reportMoney(e.expenses),'• Ganancia neta: '+(full?reportMoney(a.margin-e.expenses):'Pendiente'),...(full?[]:['⚠ '+(a.qty-a.known)+' ventas sin costo registrado al vender. La ganancia parcial conocida es '+reportMoney(a.margin)+'.']),...(methods.length?['','Formas de venta (crédito no equivale a cobro):',...methods.map(x=>'• '+x.method+': '+reportMoney(x.amount)+' ('+x.qty+')')]:[]),'','Cifras del punto de venta y gastos registrados, en USD. No incluye operaciones fuera del sistema.'].join('\n')
+ }
+ return privateRoom?'Puedo consultar reportes de ventas, ganancias, gastos, formas de pago, productos más vendidos, inventario y mensajes pendientes. Escribe por ejemplo: «Reporte de hoy», «Ganancias este mes» o «Ventas 2026-12».':'Puedo consultar existencias, productos más vendidos por unidades y conversaciones pendientes. Escribe «Inventario», «Productos más vendidos del mes» o «Mensajes pendientes».'
+}
+export default {async fetch(request,env){
+ const url=new URL(request.url), path=url.pathname, db=env.DB
+ const handled=await authRoutes(request,env,url);if(handled)return handled
+ const email=await getIdentity(request,env)
+ const owners=[env.STORE_OWNER,env.STORE_ADMIN].filter(Boolean).map(x=>x.trim().toLowerCase())
+ const owner=!!email&&owners.includes(email)
+ const role=owner?'owner':email&&!path.startsWith('/foto/')?(await db.prepare('SELECT role FROM staff WHERE email=?').bind(email).first())?.role||'':''
+ const admin=['owner','manager','cashier'].includes(role),support=owner||role==='manager'
+ const visitor=request.headers.get('x-visitor')||''
+ const hasKey=/^[a-f0-9-]{72}$/.test(visitor)
+ const now=Date.now()
+ const rows=async(s,...args)=>(await db.prepare(s).bind(...args).all()).results
+ const allowedRoom=room=>admin&&(room==='team'||(owner&&room==='owners'))
+ const roomMessages=async room=>json((await rows('SELECT id,sender,body,ts,bot FROM ai_messages WHERE room=? ORDER BY id DESC LIMIT 100',room)).reverse().map(({sender,...m})=>({...m,sender:m.bot?'Encarguito AI':sender.split('@')[0]})))
+ const chatLog=async id=>json((await rows('SELECT id,agent,body,ts FROM messages WHERE thread=? ORDER BY id DESC LIMIT 150',id)).reverse())
+ if(request.method==='GET'){
+  if(path==='/api/ai'){
+   const room=url.searchParams.get('room')
+   if(!allowedRoom(room))return fail('Acceso restringido',403)
+   return roomMessages(room)
+  }
+  if(path==='/api/encargos'&&support){
+   const data=await rows("SELECT e.*,coalesce((SELECT sum(amount) FROM account_payments p WHERE p.kind='encargo' AND p.target=e.id),0) AS paid FROM encargos e ORDER BY created DESC LIMIT 300")
+   return json(owner?data:data.map(({cost_cents,...safe})=>safe))
+  }
+  if(path==='/api/accounts'&&support){
+   const sales=await rows("SELECT s.id,s.created,s.credit_due AS due,s.customer_json AS customer,round(s.total*100) AS total_cents,'sale' AS kind,coalesce((SELECT sum(amount) FROM account_payments p WHERE p.kind='sale' AND p.target=s.id),0) AS paid FROM sales s WHERE s.method='Crédito' ORDER BY s.credit_due")
+   const orders=await rows("SELECT e.id,e.created,e.expected AS due,e.customer,e.phone,e.total_cents,'encargo' AS kind,coalesce((SELECT sum(amount) FROM account_payments p WHERE p.kind='encargo' AND p.target=e.id),0) AS paid FROM encargos e WHERE e.status<>'cancelled' ORDER BY e.expected")
+   return json([...sales.map(x=>({...x,customer:JSON.parse(x.customer||'{}')})),...orders.map(x=>({...x,customer:{name:x.customer,phone:x.phone}}))])
+  }
+  if(path==='/api/account-payments'&&support){
+   const kind=url.searchParams.get('kind'),id=url.searchParams.get('id')
+   if(!['sale','encargo'].includes(kind)||!id)return fail()
+   return json(await rows('SELECT id,amount,method,reference,created FROM account_payments WHERE kind=? AND target=? ORDER BY created DESC',kind,id))
+  }
+  if(path==='/api/customers'&&admin){
+   const q=(url.searchParams.get('q')||'').trim().slice(0,100)
+   return json(await rows("SELECT id,name,document,phone,address FROM customers WHERE instr(lower(name),lower(?))>0 OR instr(lower(document),lower(?))>0 OR instr(phone,?)>0 ORDER BY updated DESC LIMIT 25",q,q,q))
+  }
+  if(path==='/api/receipts'&&admin){
+   const day=url.searchParams.get('day')||'',q=(url.searchParams.get('q')||'').trim().slice(0,100)
+   const conditions=[],params=[]
+   if(role==='cashier'){conditions.push('s.seller=?');params.push(email)}
+   if(day){if(!/^\d{4}-\d{2}-\d{2}$/.test(day))return fail('Fecha inválida.');conditions.push("substr(datetime(s.created,'-4 hours'),1,10)=?");params.push(day)}
+   if(q){conditions.push("(instr(lower(s.id),lower(?))>0 OR instr(lower(coalesce(s.customer_json,'')),lower(?))>0 OR instr('TE-'||printf('%06d',r.number),upper(?))>0)");params.push(q,q,q)}
+   const where=conditions.length?'WHERE '+conditions.join(' AND '):''
+   return json(await rows('SELECT s.id,s.created,s.total,s.method,s.customer_json,r.number FROM sales s LEFT JOIN receipts r ON r.sale_id=s.id '+where+' ORDER BY s.created DESC LIMIT 100',...params))
+  }
+  if(path==='/api/cash-summary'&&admin){
+   const day=url.searchParams.get('day')||new Date(now-14400000).toISOString().slice(0,10)
+   if(!/^\d{4}-\d{2}-\d{2}$/.test(day))return fail('Fecha inválida.')
+   const filter="substr(datetime(created,'-4 hours'),1,10)=?"+(role==='cashier'?' AND seller=?':'')
+   const sales=await rows("SELECT method,count(*) AS qty,sum(total) AS amount FROM sales WHERE method<>'Crédito' AND "+filter+" GROUP BY method",day,...(role==='cashier'?[email]:[]))
+   const payments=await rows("SELECT method,count(*) AS qty,sum(amount)/100.0 AS amount FROM account_payments WHERE "+filter+" GROUP BY method",day,...(role==='cashier'?[email]:[]))
+   const combined=new Map()
+   for(const m of [...sales,...payments]){const old=combined.get(m.method)||{method:m.method,qty:0,amount:0};old.qty+=m.qty;old.amount+=m.amount;combined.set(m.method,old)}
+   return json({day,scope:role==='cashier'?'Mis cobros':'Cobros de la tienda',methods:[...combined.values()].sort((a,b)=>b.amount-a.amount)})
+  }
+  if(path==='/api/receipt'&&admin){
+   const id=url.searchParams.get('id')||''
+   const row=await db.prepare('SELECT s.id,s.created,s.items,s.total,s.method,s.customer_json,s.payment_json,s.subtotal,s.discount,s.credit_due,r.number,s.seller FROM sales s LEFT JOIN receipts r ON r.sale_id=s.id WHERE s.id=?').bind(id).first()
+   if(!row||role==='cashier'&&row.seller!==email)return fail('Comprobante no disponible.',404)
+   const paid=row.method==='Crédito'?(await db.prepare("SELECT coalesce(sum(amount),0) AS paid FROM account_payments WHERE kind='sale' AND target=?").bind(id).first()).paid:null
+   return json({...row,credit_paid:paid,customer:row.customer_json?JSON.parse(row.customer_json):null,payment:row.payment_json?JSON.parse(row.payment_json):null,customer_json:undefined,payment_json:undefined,seller:undefined})
+  }
+  if(path==='/api/chat'){
+   if(!hasKey)return fail('Inicia el chat.',403)
+   const me=await db.prepare('SELECT id FROM threads WHERE secret=?').bind(visitor).first()
+   return me?chatLog(me.id):json([])
+  }
+  if(path==='/api/inbox'&&support)return json(await rows('SELECT id,name,pending,updated FROM threads ORDER BY pending DESC, updated DESC LIMIT 200'))
+  if(path==='/api/thread'&&support)return chatLog(url.searchParams.get('id')||'')
+  if(path==='/api/team'&&owner)return json([...owners.filter(x=>x!==normalizedEmail(env.STORE_OWNER)).map(email=>({email,role:'owner'})),...await rows('SELECT email,role FROM staff ORDER BY email')])
+  if(path==='/api/finance'&&owner){
+   const month=url.searchParams.get('month')||''
+   if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))return fail()
+   const data=await rows("SELECT substr(datetime(created,'-4 hours'),1,10) AS day,count(*) AS qty,sum(total) AS amount,sum(margin) AS profit,count(margin) AS known FROM sales WHERE strftime('%Y-%m',created,'-4 hours')=? GROUP BY day ORDER BY day",month)
+   const methods=await rows("SELECT method,count(*) AS qty,sum(total) AS amount FROM sales WHERE strftime('%Y-%m',created,'-4 hours')=? GROUP BY method ORDER BY amount DESC",month)
+   const expenses=await rows("SELECT * FROM expenses WHERE substr(day,1,7)=? ORDER BY day DESC,id",month)
+   const sales=await rows("SELECT id,created,total,method,seller,margin,items FROM sales WHERE strftime('%Y-%m',created,'-4 hours')=? ORDER BY created DESC LIMIT 100",month)
+   return json({days:data,methods,expenses,sales})
+  }
+  if(path==='/api/report'&&owner){
+   const period=url.searchParams.get('month')||''
+   if(!/^\d{4}-\d{2}$/.test(period))return fail()
+   return json(await rows("SELECT substr(datetime(created,'-4 hours'),1,10) AS day, count(*) AS qty, sum(total) AS amount, sum(margin) AS profit, count(margin) AS known FROM sales WHERE strftime('%Y-%m',created,'-4 hours')=? GROUP BY day ORDER BY day DESC",period))
+  }
+  if(path.startsWith('/foto/')){
+   const key=path.slice(6)
+   if(!/^[a-zA-Z0-9_.-]+$/.test(key))return fail('Imagen no encontrada',404)
+   return env.ASSETS.fetch(new Request(new URL('/foto/'+key+'.webp',url),{method:'GET'}))
+  }
+  if(path==='/admin'&&!email)return Response.redirect(new URL('/login',url),302)
+  if(path==='/admin'&&!admin)return new Response('Acceso reservado al equipo. Inicia sesión con el correo registrado por la tienda.',{status:403})
+  if(path==='/'||path==='/admin')return new Response(path==='/'?await storefront(db).catch(()=>page):page,{headers:{'content-type':'text/html;charset=utf-8','cache-control':'private,no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff',"content-security-policy":"default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' https: data:; object-src 'none'; base-uri 'none'; form-action 'self'"}})
+  if(path==='/api/catalog'){
+   const items=[...(await inventory(db)).values()]
+   return json({admin,role:role||'',items:owner?items:items.map(({cost,rev,stock,...x})=>admin?{...x,rev,stock}:{...x,stock:stock===null?null:Math.min(stock,1)})})
+  }
+  if(path==='/api/sales'&&owner)return json((await db.prepare('SELECT * FROM sales ORDER BY created DESC LIMIT 100').all()).results)
+  return fail('No encontrado',404)
+ }
+ if(request.method!=='POST'||request.headers.get('origin')!==url.origin||request.headers.get('content-type')!=='application/json')return fail('Acceso restringido',403)
+ const a=await request.json().catch(()=>null)
+ if(!a)return fail()
+ if(path==='/api/chat'||path==='/api/reply'){
+  const agent=path==='/api/reply'
+  if(agent?!support:!hasKey)return fail('Acceso restringido',403)
+  if(typeof a.body!=='string'||!a.body.trim()||a.body.length>1000)return fail()
+  let t=agent?await db.prepare('SELECT id FROM threads WHERE id=?').bind(a.id||'').first():await db.prepare('SELECT id FROM threads WHERE secret=?').bind(visitor).first()
+  if(!t&&agent)return fail()
+  const batch=[]
+  if(!t){
+   const name=typeof a.name==='string'?a.name.trim().slice(0,50):''
+   if(!name)return fail('Indica tu nombre.')
+   t={id:crypto.randomUUID()}
+   batch.push(db.prepare('INSERT INTO threads VALUES(?,?,?,?,?)').bind(t.id,visitor,name,1,now))
+  }
+  if(!agent&&(await db.prepare('SELECT count(*) AS n FROM messages WHERE thread=? AND agent=0 AND ts>?').bind(t.id,now-60000).first()).n>=15)return fail('Espera un minuto para enviar más mensajes.',429)
+  batch.push(db.prepare('INSERT INTO messages (thread,agent,body,ts) VALUES(?,?,?,?)').bind(t.id,agent?1:0,a.body.trim(),now),db.prepare('UPDATE threads SET pending=?,updated=? WHERE id=?').bind(agent?0:1,now,t.id))
+  await db.batch(batch)
+  return chatLog(t.id)
+ }
+ if(!admin)return fail('Acceso restringido',403)
+ if(path==='/api/customer'&&support){
+  const names=['name','document','phone','address']
+  if(names.some(k=>typeof a[k]!=='string'||a[k].length>(k==='address'?250:120))||!a.name.trim()||!(a.document.trim()||a.phone.trim()))return fail('Indica nombre y cédula o teléfono.')
+  const id=a.id||crypto.randomUUID(),stamp=new Date(now).toISOString()
+  if(a.id){const r=await db.prepare('UPDATE customers SET name=?,document=?,phone=?,address=?,updated=? WHERE id=?').bind(a.name.trim(),a.document.trim(),a.phone.trim(),a.address.trim(),stamp,id).run();if(!r.meta.changes)return fail('Cliente no encontrado.',404)}
+  else await db.prepare('INSERT INTO customers VALUES(?,?,?,?,?,?)').bind(id,a.name.trim(),a.document.trim(),a.phone.trim(),a.address.trim(),stamp).run()
+  return json({id})
+ }
+ if(path==='/api/invite'&&owner){
+   const who=normalizedEmail(a.email)
+   if(!who||who===normalizedEmail(env.STORE_OWNER))return fail('Selecciona otro miembro del equipo.')
+   try{return json(await makeInvite(env,who,url.origin))}catch(e){return fail(e.message)}
+ }
+ if(path==='/api/encargos'&&support){
+  const fields=['customer','phone','items','platform','reference','status','expected','note']
+  if(fields.some(k=>typeof a[k]!=='string'||a[k].length>(k==='items'||k==='note'?2000:150))||!a.customer.trim()||!a.items.trim()||!a.platform.trim()||!orderStates.includes(a.status)||a.expected&&!validDay(a.expected)||!validPrice(a.total))return fail('Revisa los datos y el precio del pedido.')
+  if(owner&&a.cost!=null&&!(a.cost===0||validPrice(a.cost)))return fail('Costo inválido.')
+  const total=Math.round(a.total*100),id=a.id||crypto.randomUUID()
+  if(a.id){
+   const paid=await db.prepare("SELECT coalesce(sum(amount),0) AS paid FROM account_payments WHERE kind='encargo' AND target=?").bind(id).first()
+   if(total<paid.paid||a.status==='cancelled'&&paid.paid>0)return fail('El total no puede ser menor a los abonos. Un pedido con abonos requiere resolver la devolución antes de cancelarlo.')
+   const previous=await db.prepare('SELECT cost_cents,rev FROM encargos WHERE id=?').bind(id).first()
+   if(!previous||previous.rev!==a.rev)return fail('Actualiza el pedido.',409)
+   const cost=owner?(a.cost==null?null:Math.round(a.cost*100)):previous.cost_cents
+   const result=await db.prepare("UPDATE encargos SET customer=?,phone=?,items=?,platform=?,reference=?,total_cents=?,cost_cents=?,status=?,expected=?,note=?,rev=rev+1 WHERE id=? AND rev=? AND ? >= (SELECT coalesce(sum(amount),0) FROM account_payments WHERE kind='encargo' AND target=?) AND (?<>'cancelled' OR 0=(SELECT coalesce(sum(amount),0) FROM account_payments WHERE kind='encargo' AND target=?))").bind(a.customer.trim(),a.phone.trim(),a.items.trim(),a.platform.trim(),a.reference.trim(),total,cost,a.status,a.expected,a.note.trim(),id,a.rev,total,id,a.status,id).run()
+   if(!result.meta.changes)return fail('El pedido cambió. Actualiza antes de guardar.',409)
+  }else{
+   await db.prepare('INSERT INTO encargos (id,customer,phone,items,platform,reference,total_cents,cost_cents,status,expected,note,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,a.customer.trim(),a.phone.trim(),a.items.trim(),a.platform.trim(),a.reference.trim(),total,owner&&a.cost!=null?Math.round(a.cost*100):null,a.status,a.expected,a.note.trim(),new Date(now).toISOString()).run()
+  }
+  return json({id})
+ }
+ if(path==='/api/account-payment'&&support){
+  if(!['sale','encargo'].includes(a.kind)||!validPrice(a.amount)||!paymentMethods.includes(a.method)||typeof a.id!=='string'||!a.id||typeof a.reference!=='string'||a.reference.length>100||!/^[-a-f0-9]{36}$/.test(a.key||''))return fail('Revisa el abono.')
+  const exists=await db.prepare('SELECT id,target,kind FROM account_payments WHERE id=?').bind(a.key).first()
+  if(exists)return exists.target===a.id&&exists.kind===a.kind?json({ok:true}):fail('Abono no válido.')
+  const cents=Math.round(a.amount*100)
+  const source=a.kind==='sale'?"SELECT round(total*100) AS total FROM sales WHERE id=? AND method='Crédito'":"SELECT total_cents AS total FROM encargos WHERE id=? AND status<>'cancelled'"
+  const result=await db.prepare("INSERT INTO account_payments (id,kind,target,amount,method,reference,created,seller) SELECT ?,?,?,?,?,?,?,? WHERE ? <= ((SELECT total FROM ("+source+")) - (SELECT coalesce(sum(amount),0) FROM account_payments WHERE kind=? AND target=?))").bind(a.key,a.kind,a.id,cents,a.method,a.reference.trim(),new Date(now).toISOString(),email,cents,a.id,a.kind,a.id).run()
+  if(!result.meta.changes)return fail('El abono excede el saldo o la cuenta no está disponible.')
+  return json({ok:true})
+ }
+ if(path==='/api/ai'){
+  if(!allowedRoom(a.room))return fail('Acceso restringido',403)
+  if(typeof a.body!=='string'||!a.body.trim()||a.body.length>500||typeof a.ask!=='boolean')return fail('Escribe una consulta de hasta 500 caracteres.')
+  if((await db.prepare('SELECT count(*) AS n FROM ai_messages WHERE sender=? AND ts>?').bind(email,now-60000).first()).n>=12)return fail('Espera un minuto antes de enviar más mensajes.',429)
+  const body=a.body.trim(),answer=a.ask?await generateReport(body,a.room,db,rows,now):null
+  const inserts=[db.prepare('INSERT INTO ai_messages (room,sender,body,ts,bot) VALUES (?,?,?,?,0)').bind(a.room,email,body,now)]
+  if(answer)inserts.push(db.prepare('INSERT INTO ai_messages (room,sender,body,ts,bot) VALUES (?,?,?,?,1)').bind(a.room,'assistant',answer,now))
+  await db.batch(inserts)
+  return roomMessages(a.room)
+ }
+ if(path==='/api/team'&&owner){
+  const who=String(a.email||'').trim().toLowerCase()
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(who)||who.length>180||owners.includes(who))return fail('Indica otro correo válido.')
+  if(a.role==='remove')await db.batch([db.prepare('DELETE FROM staff WHERE email=?').bind(who),db.prepare('DELETE FROM auth_sessions WHERE email=?').bind(who),db.prepare('DELETE FROM auth_invites WHERE email=?').bind(who),db.prepare('DELETE FROM auth_accounts WHERE email=?').bind(who)])
+  else if(['manager','cashier'].includes(a.role))await db.prepare('INSERT INTO staff VALUES(?,?) ON CONFLICT(email) DO UPDATE SET role=excluded.role').bind(who,a.role).run()
+  else return fail()
+  return json({ok:true})
+ }
+ if(path==='/api/expense'&&owner){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(a.day)||!Number.isFinite(Date.parse(a.day))||new Date(a.day).toISOString().slice(0,10)!==a.day||typeof a.label!=='string'||!a.label.trim()||a.label.length>100||!validPrice(a.amount))return fail()
+  await db.prepare('INSERT INTO expenses VALUES(?,?,?,?)').bind(crypto.randomUUID(),a.day,a.label.trim(),a.amount).run()
+  return json({ok:true})
+ }
+ if(!owner&&!(path==='/api/stock' &&support)&&path!=='/api/sale')return fail('Acceso restringido',403)
+ const items=await inventory(db)
+ if(path==='/api/stock'){
+  const x=items.get(a.id)
+  if(!x||x.rev!==a.rev||!Number.isInteger(a.stock)||a.stock<0||a.stock>100000)return fail('Revisa las existencias y actualiza la página.')
+  const r=await db.prepare('INSERT INTO products (id,n,c,p,img,stock,promo,rev) VALUES(?,?,?,?,?,?,?,1) ON CONFLICT(id) DO UPDATE SET stock=excluded.stock,rev=products.rev+1 WHERE products.rev=?').bind(x.id,x.n,x.c,x.p,x.img,a.stock,x.promo,x.rev).run()
+  return r.meta.changes?json({ok:true}):fail('Actualiza la página.',409)
+ }
+ if(path==='/api/product'){
+  if(a.cost!=null&&a.cost!==0&&!validPrice(a.cost))return fail()
+
+  const old=items.get(a.id)
+  if((a.id&&!old)||(old&&old.rev!==a.rev))return fail('El catálogo cambió. Actualiza la página.',409)
+  if(typeof a.n!=='string'||!a.n.trim()||a.n.length>120||!categories.includes(a.c)||!validPrice(a.p)||!(a.promo===null||validPrice(a.promo)&&a.promo<a.p)||!(a.stock===null||Number.isInteger(a.stock)&&a.stock>=0&&a.stock<=100000))return fail()
+  if(typeof a.img!=='string'||a.img.length>1500||!(old&&a.img===old.img||/^https:\/\/[^\s]+$/i.test(a.img)&&URL.canParse(a.img)))return fail('Usa un enlace HTTPS de la foto.')
+  const id=old?.id||crypto.randomUUID()
+  const result=await db.prepare('INSERT INTO products (id,n,c,p,img,stock,promo,rev,cost) VALUES(?,?,?,?,?,?,?,1,?) ON CONFLICT(id) DO UPDATE SET cost=excluded.cost,n=excluded.n,c=excluded.c,p=excluded.p,img=excluded.img,stock=excluded.stock,promo=excluded.promo,rev=products.rev+1 WHERE products.rev=?').bind(id,a.n.trim(),a.c,a.p,a.img,a.stock,a.promo,a.cost??null,old?.rev||0).run()
+  return result.meta.changes?json({id}):fail('Actualiza el catálogo.',409)
+ }
+ if(path==='/api/sale'){
+  if(!/^[0-9a-f-]{36}$/.test(a.id)||!([...paymentMethods,'Crédito']).includes(a.method)||!Array.isArray(a.lines)||!a.lines.length||a.lines.length>35)return fail()
+  const existing=await db.prepare('SELECT id,seller FROM sales WHERE id=?').bind(a.id).first()
+  if(existing)return existing.seller===email||support?json({id:a.id}):fail('Acceso restringido',403)
+  const discount=a.discount??0
+  if(!Number.isFinite(discount)||discount<0||discount>90||!owner&&discount!==0)return fail('Descuento no autorizado.')
+  let customer=null
+  if(a.customer){
+   const c=a.customer
+   if(typeof c!=='object'||['name','document','phone','address'].some(k=>typeof (c[k]??'')!=='string'||(c[k]||'').length>(k==='address'?250:120)))return fail('Revisa los datos del cliente.')
+   if(c.id){
+    customer=await db.prepare('SELECT id,name,document,phone,address FROM customers WHERE id=?').bind(c.id).first()
+    if(!customer)return fail('Cliente no encontrado.')
+   }else{
+    customer={name:(c.name||'').trim(),document:(c.document||'').trim(),phone:(c.phone||'').trim(),address:(c.address||'').trim()}
+    if(Object.values(customer).some(Boolean)&&!customer.name)return fail('Indica el nombre del cliente.')
+    if(!customer.name)customer=null
+   }
+  }
+  let margin=0,known=true,total=0,lines=[],batch=[],seen=new Set()
+  for(const l of a.lines){
+   const x=items.get(l.id),q=l.q
+   if(!x||seen.has(l.id)||!Number.isInteger(q)||q<1||q>99||x.rev!==l.rev||x.stock!==null&&q>x.stock)return fail('Revisa las cantidades o actualiza el catálogo.',409)
+   seen.add(l.id)
+   const price=x.promo??x.p
+   if(x.cost==null)known=false;else margin+=(Math.round(price*100)-Math.round(x.cost*100))*q
+   total+=Math.round(price*100)*q
+   lines.push({id:x.id,n:x.n,q,price})
+   if(x.stock!==null)batch.push(db.prepare('UPDATE products SET stock=CASE WHEN rev=? THEN stock-? ELSE -1 END,rev=rev+1 WHERE id=?').bind(x.rev,q,x.id))
+  }
+  const subtotal=total,discountCents=Math.round(total*discount/100)
+  total-=discountCents; margin-=discountCents
+  const credit=a.method==='Crédito'
+  let creditDue=null,initial=0,initialMethod=''
+  if(credit){
+   if(!customer?.name||!(customer.document||customer.phone)||!validDay(a.credit?.due))return fail('Selecciona un cliente identificado y el vencimiento del crédito.')
+   creditDue=a.credit.due;initial=a.credit.initial??0;initialMethod=a.credit.method||''
+   if(!Number.isFinite(initial)||initial<0||Math.round(initial*100)>total||Math.abs(initial*100-Math.round(initial*100))>.001||initial>0&&!paymentMethods.includes(initialMethod))return fail('Verifica el abono inicial.')
+  }
+  const p=credit?{}:a.payment||{},rate=p.rate==null?null:Number(p.rate),reference=typeof p.reference==='string'?p.reference.trim().slice(0,100):''
+  const currency=p.currency==='VES'?'VES':'USD'
+  if((currency==='VES'||rate!=null)&&(!Number.isFinite(rate)||rate<=0||rate>1e9))return fail('Indica una tasa de cambio válida.')
+  if((['Pago móvil','Efectivo Bs'].includes(a.method)&&currency!=='VES'||['Zelle','Efectivo USD'].includes(a.method)&&currency!=='USD')&&a.payment)return fail('Selecciona bolívares para este método.')
+  const due=currency==='VES'?Math.round(total*rate)/100:total/100
+  const cash=a.method.startsWith('Efectivo')
+  const received=p.received==null?due:Number(p.received)
+  if(cash&&(!Number.isFinite(received)||received<due||received>1e12||Math.abs(received*100-Math.round(received*100))>.001))return fail('El efectivo recibido debe cubrir el total.')
+  const payment={currency,rate,reference,received:cash?received:null,change:cash?Math.round((received-due)*100)/100:null,amount:due}
+  if(customer&&!customer.id&&(customer.document||customer.phone)){
+   const knownCustomer=await db.prepare("SELECT id FROM customers WHERE (document<>'' AND document=?) OR (phone<>'' AND phone=?) LIMIT 1").bind(customer.document,customer.phone).first()
+   customer.id=knownCustomer?.id||crypto.randomUUID()
+   if(!knownCustomer)batch.push(db.prepare('INSERT INTO customers VALUES(?,?,?,?,?,?)').bind(customer.id,customer.name,customer.document,customer.phone,customer.address,new Date().toISOString()))
+  }
+  batch.push(db.prepare('INSERT INTO sales (id,created,items,total,method,seller,margin,customer_json,payment_json,subtotal,discount,credit_due) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').bind(a.id,new Date().toISOString(),JSON.stringify(lines),total/100,a.method,email,known?margin/100:null,customer?JSON.stringify(customer):null,JSON.stringify(payment),subtotal/100,discountCents/100,creditDue))
+  batch.push(db.prepare('INSERT INTO receipts(sale_id) VALUES(?)').bind(a.id))
+  if(credit&&initial>0)batch.push(db.prepare('INSERT INTO account_payments VALUES(?,?,?,?,?,?,?,?)').bind(crypto.randomUUID(),'sale',a.id,Math.round(initial*100),initialMethod,typeof a.credit.reference==='string'?a.credit.reference.slice(0,100):'',new Date(now).toISOString(),email))
+  try{await db.batch(batch)}catch{return fail('No se pudo registrar. Verifica el historial y las existencias.',409)}
+  return json({id:a.id})
+ }
+ return fail('No encontrado',404)
+}}

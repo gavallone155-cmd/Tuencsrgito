@@ -1,3 +1,25 @@
-# Tu Encarguito
+# Tu Encarguito USA — entrega independiente
 
-Repositorio de proyecto en preparación.
+Código editable de la tienda de Valera. Incluye el catálogo de 803 productos, 868 archivos de imagen optimizados, carrito, chat, administración, inventario, POS, comprobantes, clientes, encargos, créditos, abonos, gastos, reportes, Encarguito AI (consultas automáticas basadas en datos reales), grupos privados y roles. No requiere cuenta ni dominio de ChatGPT.
+
+## Puesta en producción en la cuenta de Cloudflare del propietario
+
+1. Conserva el sitio anterior sin cambios hasta verificar esta aplicación en su URL de prueba.
+2. Instala Node.js 24 y ejecuta `npm install`, `npm test`. El comando prueba con SQLite temporal y no toca la base real.
+3. En Cloudflare, crea una base D1 `tu-encarguito-db`. Usa su ID. CLI: `npx wrangler login` y `npx wrangler d1 create tu-encarguito-db`. El inicio de sesión y las credenciales se introducen en la cuenta del propietario, no en el repositorio.
+4. Copia `wrangler.template.json` como `wrangler.json`, cambia el ID, el correo del propietario y el de la administradora general, o configura las variables de compilación `ENCARGUITO_D1_ID`, `ENCARGUITO_OWNER_EMAIL` y `ENCARGUITO_ADMIN_EMAIL`, y ejecuta `npm run configure`.
+5. Ejecuta `npm run deploy`. Las migraciones se aplican antes del despliegue. Para GitHub, carga SOLO el contenido de esta carpeta; se recomienda mantener el repositorio privado aunque el código no contiene credenciales (sin archivos de respaldo, secretos, dist o node_modules). En Workers & Pages, importa ese repositorio, nombre del Worker `tu-encarguito`, rama `main`, comando de despliegue `npm run deploy:cloudflare`, y configura las tres variables de compilación anteriores. La cuenta de Cloudflare debe autorizar el despliegue y las migraciones D1. No se requiere guardar tokens de despliegue en Git.
+6. Configura dos secretos de ejecución distintos: `AUTH_PEPPER` (secreto aleatorio fuerte de 32 caracteres o más, permanente; guárdalo en un gestor seguro) y `SETUP_TOKEN` (código de instalación aleatorio de 32 caracteres o más, que se elimina después) (por ejemplo, generado localmente con un gestor de contraseñas). Configúralos mediante `npx wrangler secret put AUTH_PEPPER` y `npx wrangler secret put SETUP_TOKEN` o en el panel de Workers. No lo pongas en Git ni en mensajes. Abre la URL de prueba `/setup`, coloca tu correo de propietario, el código y una contraseña propia de mínimo 12 caracteres. Después de crear la cuenta, elimina `SETUP_TOKEN` del Worker. Inicia sesión por `/admin`; en Equipo, genera el enlace privado de activación de la administradora, válido 24 horas y de un solo uso. La administradora configura su propia contraseña. También puedes añadir empleados con roles.
+7. Importa el respaldo de datos privado por separado, si corresponde, utilizando `npx wrangler d1 execute DB --remote --file RUTA_AL_RESPALDO.sql`. Antes del cambio definitivo, reconcilia los registros con la base anterior y aplica únicamente los datos nuevos. El código fuente no contiene datos de ventas ni clientes. No publiques el respaldo privado en Git.
+8. Prueba el catálogo, inicio de sesión, permisos de propietario/encargada/cajera, pedidos, ventas, impresión, cobros y persistencia en la dirección workers.dev. Las contraseñas nunca se incluyen en la entrega.
+9. En Workers & Pages → tu-encarguito → Settings → Domains & Routes, añade `tuencargito.com` como **Custom Domain**. Cloudflare configura DNS y certificado TLS para su propio Worker. Conserva los registros existentes hasta preparar el cambio. Si quieres también `www.tuencargito.com`, añádelo como dominio personalizado o redirige al principal. Confirma que el certificado funciona y que no quedan registros apuntando al alojamiento anterior. No uses destinos custom-domains.chatgpt.site.
+10. Sólo después de comprobar la nueva tienda y su base, retira el despliegue anterior con autorización. La configuración de cuentas y el respaldo de datos deben quedar en poder del propietario.
+
+## Operación y alcance
+
+- Los comprobantes son comerciales no fiscales, imprimibles en 58/80 mm, A4 y Carta. La emisión fiscal autorizada requiere integración adicional.
+- La tasa de cambio de cada operación se introduce al recibir el pago. Los abonos de encargos y créditos se registran en referencia USD. Los cobros por abonos se incluyen en Caja; los saldos no se confunden con dinero recibido.
+- El costo de adquisición y ganancias se restringen a la administración general. La factura comercial y el historial de una venta no contienen costos.
+- Autenticación propia: contraseñas derivadas mediante PBKDF2-SHA256 de 100.000 iteraciones (límite del runtime Workers) con HMAC y secreto independiente de la base, sesión aleatoria con cookie segura, tokens de invitación de un solo uso, límites de intentos. No se confía en cabeceras de identidad externas. No hay servicio de recuperación por correo configurado; el dueño puede volver a generar invitaciones para el equipo. Guarda la contraseña propietaria en un gestor seguro.
+- Las pruebas automatizadas locales cubren roles, catálogos, importes, créditos, abonos, informes y autenticación. La prueba del servidor desplegado y del acceso desde Venezuela está pendiente.
+- El dominio y el alojamiento sólo se consideran migrados tras el despliegue real en Cloudflare y la validación del certificado.

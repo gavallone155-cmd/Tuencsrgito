@@ -1,0 +1,17 @@
+{
+  "name": "tu-encarguito-usa",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build-independent.mjs",
+    "test": "npm run build && node scripts/test.mjs",
+    "deploy": "npm run build && wrangler d1 migrations apply DB --remote && wrangler deploy",
+    "dev": "npm run build && wrangler dev",
+    "configure": "node scripts/configure.mjs",
+    "deploy:cloudflare": "npm run configure && npm run deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.20.0"
+  }
+}

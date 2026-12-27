@@ -1,0 +1,9 @@
+{
+  "name": "tu-encarguito",
+  "main": "dist/server/index.js",
+  "compatibility_date": "2026-12-26",
+  "assets": {"directory":"dist/assets","binding":"ASSETS","run_worker_first":true},
+  "d1_databases":[{"binding":"DB","database_name":"tu-encarguito-db","database_id":"REEMPLAZAR_CON_ID_DE_D1","migrations_dir":"drizzle"}],
+  "vars":{"STORE_OWNER":"REEMPLAZAR_CON_CORREO_DE_DUENA","STORE_ADMIN":""},
+  "workers_dev":true
+}

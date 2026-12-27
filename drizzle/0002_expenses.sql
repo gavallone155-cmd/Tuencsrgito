@@ -1,0 +1,1 @@
+CREATE TABLE expenses (id TEXT PRIMARY KEY, day TEXT NOT NULL, label TEXT NOT NULL, amount REAL NOT NULL);

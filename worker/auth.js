@@ -1,0 +1,92 @@
+// Authentication belongs to this store. Never trust identity headers from clients.
+const enc=new TextEncoder()
+const hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('')
+const sha=async s=>hex(await crypto.subtle.digest('SHA-256',enc.encode(s)))
+const randomToken=()=>hex(crypto.getRandomValues(new Uint8Array(32)))
+const same=(a,b)=>{a=String(a);b=String(b);let x=a.length^b.length;for(let i=0;i<Math.max(a.length,b.length);i++)x|=(a.charCodeAt(i)||0)^(b.charCodeAt(i)||0);return x===0}
+const normalizedEmail=s=>String(s||'').trim().toLowerCase()
+const ownEmails=env=>[env.STORE_OWNER,env.STORE_ADMIN].filter(Boolean).map(normalizedEmail)
+const passwordOK=p=>typeof p==='string'&&p.length>=12&&p.length<=128
+async function passHash(password,pepper,salt=randomToken()){
+ // Workers caps native PBKDF2 at 100,000 iterations. A separate high-entropy secret
+ // prevents offline verification using the database alone.
+ const pepperKey=await crypto.subtle.importKey('raw',enc.encode(pepper),{name:'HMAC',hash:'SHA-256'},false,['sign'])
+ const material=await crypto.subtle.sign('HMAC',pepperKey,enc.encode(password))
+ const key=await crypto.subtle.importKey('raw',material,{name:'PBKDF2'},false,['deriveBits'])
+ const bits=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:enc.encode(salt),iterations:100000},key,256)
+ return salt+':'+hex(bits)
+}
+async function checkPassword(password,stored,pepper){
+ const value=typeof stored==='string'&&/^[a-f0-9]{64}:[a-f0-9]{64}$/.test(stored)?stored:'0'.repeat(64)+':'+ '0'.repeat(64)
+ const digest=await passHash(password,pepper,value.split(':')[0]);return !!stored&&same(digest,value)
+}
+const cookieName='__Host-encarguito'
+const authCookie=(token,age)=>cookieName+'='+token+'; Path=/; Max-Age='+age+'; Secure; HttpOnly; SameSite=Lax'
+function sessionToken(req){const m=(req.headers.get('cookie')||'').match(/(?:^|;\s*)__Host-encarguito=([a-f0-9]{64})(?:;|$)/);return m?.[1]||''}
+async function getIdentity(req,env){
+ const token=sessionToken(req);if(!token)return ''
+ const row=await env.DB.prepare('SELECT email FROM auth_sessions WHERE token_hash=? AND expires>?').bind(await sha(token),Date.now()).first()
+ return row?.email||''
+}
+async function permitted(email,env){
+ return ownEmails(env).includes(email)||!!(await env.DB.prepare('SELECT email FROM staff WHERE email=?').bind(email).first())
+}
+async function rateLimit(req,env,kind,email=''){
+ const ip=req.headers.get('CF-Connecting-IP')||'unknown',now=Date.now(),window=Math.floor(now/900000)
+ const bucket=await sha(kind+'|'+ip+'|'+email+'|'+window)
+ const r=await env.DB.prepare('INSERT INTO auth_attempts(bucket,count,expires) VALUES(?,1,?) ON CONFLICT(bucket) DO UPDATE SET count=count+1 RETURNING count').bind(bucket,(window+2)*900000).first()
+ return r.count<=8
+}
+const shellHeaders={'content-type':'text/html;charset=utf-8','cache-control':'no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff','content-security-policy':"default-src 'self'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"}
+const escapeAuth=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+function loginPage(mode,message='',status=200){
+ const setup=mode==='setup',activation=mode==='activate',title=setup?'Configurar cuenta propietaria':activation?'Activar tu acceso':'Acceso al equipo'
+ const fields=activation?'<input id="token" name="token" type="hidden"><script>document.getElementById("token").value=location.hash.slice(1);history.replaceState(null,"","/activate")</script>':'<label>Correo electrónico<input name="email" type="email" required autocomplete="username" maxlength="180"></label>'+(setup?'<label>Código de instalación<input name="token" type="password" required autocomplete="off"></label>':'')
+ return new Response('<!DOCTYPE html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+' | Tu Encarguito</title><style>body{background:#eef2f4;font:16px system-ui;color:#14334e;display:grid;place-items:center;min-height:100vh;margin:0;padding:14px;box-sizing:border-box}main{width:min(420px,100%);background:#fff;border-radius:18px;padding:27px;box-sizing:border-box;box-shadow:0 8px 40px #1233}img{width:70px;height:70px;object-fit:contain}h1{font-size:25px;margin:12px 0}label{display:grid;gap:7px;margin:13px 0;font-weight:600}input{font:inherit;padding:12px;border:1px solid #b9cbd7;border-radius:8px;box-sizing:border-box;width:100%}button{width:100%;border:0;border-radius:8px;background:#176e67;color:white;font:700 16px system-ui;padding:12px;margin-top:10px}a{display:inline-block;color:#235c86;margin-top:15px}p{font-size:14px;line-height:1.5;color:#526978}.error{color:#a42525}</style><main><img src="/foto/logo" alt="Tu Encarguito"><h1>'+title+'</h1><p>Tu Encarguito USA · Valera</p>'+(message?'<p class="error" role="alert">'+escapeAuth(message)+'</p>':'')+'<form method="post" action="/'+mode+'">'+fields+'<label>Contraseña<input name="password" type="password" required '+(setup||activation?'minlength="12" autocomplete="new-password"':'autocomplete="current-password"')+' maxlength="128"></label>'+(setup||activation?'<p>Elige una contraseña de al menos 12 caracteres.</p>':'')+'<button>'+ (setup?'Configurar cuenta':activation?'Activar acceso':'Iniciar sesión')+'</button></form><a href="/">Volver a la tienda</a></main></html>',{status,headers:shellHeaders})
+}
+const redirectAuth=(path,cookie)=>new Response(null,{status:303,headers:{location:path,'cache-control':'no-store',...(cookie?{'set-cookie':cookie}:{})}})
+async function authRoutes(req,env,url){
+ const path=url.pathname,db=env.DB,mode=path.slice(1)
+ if(path==='/logout'){
+  const token=sessionToken(req);if(token)await db.prepare('DELETE FROM auth_sessions WHERE token_hash=?').bind(await sha(token)).run()
+  return redirectAuth('/login',authCookie('',0))
+ }
+ if(!['/login','/setup','/activate'].includes(path))return null
+ if(req.method==='GET')return loginPage(mode)
+ if(!env.AUTH_PEPPER||String(env.AUTH_PEPPER).length<32)return loginPage(mode,'El propietario debe configurar el servicio de acceso.',503)
+ if(req.method!=='POST'||req.headers.get('origin')!==url.origin)return loginPage(mode,'Solicitud no válida.',403)
+ if(!await rateLimit(req,env,mode))return loginPage(mode,'Demasiados intentos. Espera 15 minutos.',429)
+ let form;try{form=await req.formData()}catch{return loginPage(mode,'Datos no válidos.',400)}
+ const email=normalizedEmail(form.get('email')),pass=String(form.get('password')||''),token=String(form.get('token')||'')
+ if(!passwordOK(pass))return loginPage(mode,'Contraseña no válida.',400)
+ if(mode==='setup'){
+  if(!env.SETUP_TOKEN||String(env.SETUP_TOKEN).length<32||!same(token,env.SETUP_TOKEN)||email!==normalizedEmail(env.STORE_OWNER))return loginPage(mode,'Código o correo incorrectos.',403)
+  if(await db.prepare('SELECT email FROM auth_accounts WHERE email=?').bind(email).first())return loginPage(mode,'La cuenta propietaria ya está configurada.',409)
+  const hash=await passHash(pass,env.AUTH_PEPPER)
+  const r=await db.prepare('INSERT OR IGNORE INTO auth_accounts VALUES(?,?)').bind(email,hash).run()
+  if(!r.meta.changes)return loginPage(mode,'La cuenta ya está configurada.',409)
+  return redirectAuth('/login')
+ }
+ if(mode==='activate'){
+  if(!/^[a-f0-9]{64}$/.test(token))return loginPage(mode,'Enlace no válido o vencido.',403)
+  const h=await sha(token),invite=await db.prepare('SELECT email FROM auth_invites WHERE token_hash=? AND expires>?').bind(h,Date.now()).first()
+  if(!invite||!await permitted(invite.email,env))return loginPage(mode,'Enlace no válido o vencido.',403)
+  const passwordHash=await passHash(pass,env.AUTH_PEPPER)
+  const claimed=await db.prepare('DELETE FROM auth_invites WHERE token_hash=? AND expires>? RETURNING email').bind(h,Date.now()).first()
+  if(!claimed)return loginPage(mode,'El enlace ya fue utilizado.',403)
+  await db.batch([db.prepare('INSERT INTO auth_accounts VALUES(?,?) ON CONFLICT(email) DO UPDATE SET password_hash=excluded.password_hash').bind(claimed.email,passwordHash),db.prepare('DELETE FROM auth_sessions WHERE email=?').bind(claimed.email)])
+  return redirectAuth('/login')
+ }
+ if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)||email.length>180)return loginPage(mode,'Correo o contraseña incorrectos.',403)
+ const account=await db.prepare('SELECT password_hash FROM auth_accounts WHERE email=?').bind(email).first()
+ if(!await checkPassword(pass,account?.password_hash,env.AUTH_PEPPER)||!await permitted(email,env))return loginPage(mode,'Correo o contraseña incorrectos.',403)
+ const secret=randomToken()
+ await db.batch([db.prepare('DELETE FROM auth_sessions WHERE expires<=?').bind(Date.now()),db.prepare('INSERT INTO auth_sessions VALUES(?,?,?)').bind(await sha(secret),email,Date.now()+12*3600000),db.prepare('DELETE FROM auth_attempts WHERE expires<=?').bind(Date.now())])
+ return redirectAuth('/admin',authCookie(secret,12*3600))
+}
+async function makeInvite(env,who,origin){
+ if(!await permitted(who,env))throw Error('Registra primero al empleado en Usuarios y roles.')
+ const token=randomToken()
+ await env.DB.prepare('INSERT INTO auth_invites VALUES(?,?,?) ON CONFLICT(email) DO UPDATE SET token_hash=excluded.token_hash,expires=excluded.expires').bind(await sha(token),who,Date.now()+24*3600000).run()
+ return {url:origin+'/activate#'+token,expiresHours:24}
+}
