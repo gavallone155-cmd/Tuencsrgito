@@ -18,7 +18,7 @@ async function storefront(db){
   const name=encodeText(x.n),src=encodeText(x.img)
   return '<article class="tile"><div class="picture"><img fetchpriority="high" src="'+src+'" alt="'+name+'"></div><div class="info"><div class="item"><b>'+name+'</b><span class="price">$'+(x.promo??x.p).toFixed(2)+'</span></div></div></article>'
  }).join('')
- return page.replace('<!--first-products-->',()=>cards)
+ return page.replace('<!--first-products-->',()=>cards).replace('<!--seo-home-meta-->',seoHomeMeta)
 }
 const reportMoney=n=>'$'+Number(n||0).toFixed(2)
 const normalize=q=>q.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
@@ -81,8 +81,9 @@ async function generateReport(question,room,db,rows,now){
  }
  return privateRoom?'Puedo consultar reportes de ventas, ganancias, gastos, formas de pago, productos más vendidos, inventario y mensajes pendientes. Escribe por ejemplo: «Reporte de hoy», «Ganancias este mes» o «Ventas 2026-12».':'Puedo consultar existencias, productos más vendidos por unidades y conversaciones pendientes. Escribe «Inventario», «Productos más vendidos del mes» o «Mensajes pendientes».'
 }
-export default {async fetch(request,env){
+const storeHandler={async fetch(request,env){
  const url=new URL(request.url), path=url.pathname, db=env.DB
+ const seo=await seoRoute(request,env,url);if(seo)return seo
  const handled=await authRoutes(request,env,url);if(handled)return handled
  const email=await getIdentity(request,env)
  const owners=[env.STORE_OWNER,env.STORE_ADMIN].filter(Boolean).map(x=>x.trim().toLowerCase())
@@ -175,7 +176,7 @@ export default {async fetch(request,env){
   }
   if(path==='/admin'&&!email)return Response.redirect(new URL('/login',url),302)
   if(path==='/admin'&&!admin)return new Response('Acceso reservado al equipo. Inicia sesión con el correo registrado por la tienda.',{status:403})
-  if(path==='/'||path==='/admin')return new Response(path==='/'?await storefront(db).catch(()=>page):page,{headers:{'content-type':'text/html;charset=utf-8','cache-control':'private,no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff',"content-security-policy":"default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' https: data:; object-src 'none'; base-uri 'none'; form-action 'self'"}})
+  if(path==='/'||path==='/admin')return new Response(path==='/'?await storefront(db).catch(()=>page.replace('<!--seo-home-meta-->',seoHomeMeta)):page.replace('<!--seo-home-meta-->','<title>Administración · Tu Encarguito USA</title><meta name="robots" content="noindex,nofollow">'),{headers:{'content-type':'text/html;charset=utf-8','cache-control':'private,no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff',"content-security-policy":"default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' https: data:; object-src 'none'; base-uri 'none'; form-action 'self'"}})
   if(path==='/api/catalog'){
    const items=[...(await inventory(db)).values()]
    return json({admin,role:role||'',items:owner?items:items.map(({cost,rev,stock,...x})=>admin?{...x,rev,stock}:{...x,stock:stock===null?null:Math.min(stock,1)})})
@@ -348,4 +349,15 @@ export default {async fetch(request,env){
   return json({id:a.id})
  }
  return fail('No encontrado',404)
+}}
+
+// Only public storefront pages and photos on the official domain may be indexed.
+export default {async fetch(request,env){
+ const url=new URL(request.url),path=url.pathname
+ const publicPage=path==='/'||path==='/catalogo'||path==='/robots.txt'||path==='/sitemap.xml'||path.startsWith('/foto/')||path.startsWith('/producto/')
+ const routed=request.method==='HEAD'&&publicPage?new Request(request.url,{method:'GET',headers:request.headers}):request
+ const response=await storeHandler.fetch(routed,env)
+ const headers=new Headers(response.headers)
+ if(url.hostname!=='tuencargito.com'||!publicPage||response.status>=400)headers.set('X-Robots-Tag','noindex, nofollow')
+ return new Response(request.method==='HEAD'?null:response.body,{status:response.status,statusText:response.statusText,headers})
 }}
