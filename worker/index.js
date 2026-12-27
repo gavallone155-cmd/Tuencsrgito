@@ -355,7 +355,7 @@ const storeHandler={async fetch(request,env){
 export default {async fetch(request,env){
  const url=new URL(request.url),path=url.pathname
  // Canonical HTTPS hostname: Cloudflare manages certificates for both Custom Domains.
- if(url.hostname==='www.tuencargito.com'||(url.hostname==='tuencargito.com'&&url.protocol!=='https:')){
+ if((url.hostname==='tuencargito.com'||url.hostname==='www.tuencargito.com')&&url.protocol!=='https:'){
   url.hostname='tuencargito.com';url.protocol='https:';url.port=''
   return new Response(null,{status:308,headers:{Location:url.href,'cache-control':'public,max-age=3600'}})
  }
