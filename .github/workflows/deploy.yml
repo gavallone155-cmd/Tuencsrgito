@@ -27,52 +27,11 @@ jobs:
           package-manager-cache: false
       - name: Compilar y probar la tienda
         run: npm test
-      - name: Preparar Wrangler
-        run: npm exec --yes --package=wrangler@4.177.0 -- wrangler --version
       - name: Publicar en el Worker existente
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          ENCARGUITO_D1_ID: ${{ vars.ENCARGUITO_D1_ID }}
-          WRANGLER_SEND_METRICS: 'false'
-        run: |
-          if [[ -z "$CLOUDFLARE_API_TOKEN" || -z "$CLOUDFLARE_ACCOUNT_ID" || -z "$ENCARGUITO_D1_ID" ]]; then
-            echo '::error::Falta configurar el secreto CLOUDFLARE_API_TOKEN y las variables CLOUDFLARE_ACCOUNT_ID y ENCARGUITO_D1_ID en GitHub.'
-            exit 1
-          fi
-
-          node --input-type=module <<'JS'
-          import { readFileSync, writeFileSync } from 'node:fs';
-          const { CLOUDFLARE_ACCOUNT_ID: account, ENCARGUITO_D1_ID: database } = process.env;
-          if (!/^[0-9a-f]{32}$/i.test(account)) throw new Error('ID de cuenta Cloudflare no válido.');
-          if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(database)) throw new Error('ID de D1 no válido.');
-
-          const config = JSON.parse(readFileSync('wrangler.template.json', 'utf8'));
-          config.d1_databases[0].database_id = database;
-          delete config.vars;
-          delete config.routes;
-          delete config.workers_dev;
-          writeFileSync('wrangler.local.json', JSON.stringify(config));
-          JS
-
-          wrangler=(npm exec --offline --package=wrangler@4.177.0 -- wrangler)
-          "${wrangler[@]}" deployments list --config wrangler.local.json > /dev/null
-
-          upload_receipt="$(mktemp)"
-          WRANGLER_OUTPUT_FILE_PATH="$upload_receipt" "${wrangler[@]}" versions upload \
-            --config wrangler.local.json --keep-vars --message "GitHub ${GITHUB_SHA}"
-
-          version="$(node --input-type=module - "$upload_receipt" <<'JS'
-          import { readFileSync } from 'node:fs';
-          const entries = readFileSync(process.argv[2], 'utf8').trim().split('\n').map(line => JSON.parse(line));
-          const version = entries.find(entry => entry.type === 'version-upload')?.version_id;
-          if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(version ?? '')) {
-            throw new Error('Wrangler no devolvió una versión válida.');
-          }
-          console.log(version);
-          JS
-          )"
-          "${wrangler[@]}" versions deploy "${version}@100" --config wrangler.local.json --yes
+        run: node scripts/deploy-production.mjs
       - name: Verificar el catálogo público
         run: |
           curl --fail --silent --show-error --retry 4 --retry-delay 3 --max-time 30 \

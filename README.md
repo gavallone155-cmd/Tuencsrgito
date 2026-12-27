@@ -2,6 +2,12 @@
 
 Código editable de la tienda de Valera. Incluye el catálogo de 803 productos, 915 archivos de imagen optimizados, carrito, chat, administración, inventario, POS, comprobantes, clientes, encargos, créditos, abonos, gastos, reportes, Encarguito AI (consultas automáticas basadas en datos reales), grupos privados y roles. No requiere cuenta ni dominio de ChatGPT.
 
+## Publicar actualizaciones desde GitHub
+
+En **Settings → Secrets and variables → Actions**, configura una vez el secreto `CLOUDFLARE_API_TOKEN` con permiso para publicar en el Worker `tu-encarguito` y la variable `CLOUDFLARE_ACCOUNT_ID` de la cuenta que aloja `www.tuencargito.com`. Guarda el token únicamente como secreto de Actions.
+
+El flujo **Publicar Tu Encarguito** prueba y publica los cambios de `main`. Para publicar esa rama manualmente, abre **Actions → Publicar Tu Encarguito → Run workflow**. El proceso verifica el dominio, conserva la conexión D1 y las credenciales de producción y publica el código y los archivos de la tienda. Aplica por separado las migraciones D1 si una actualización futura cambia el esquema.
+
 ## Despliegue asistido
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/gavallone155-cmd/Tuencsrgito)
