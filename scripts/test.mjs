@@ -518,3 +518,11 @@ assert.equal((await authPost('/login',{email:'test@example.invalid',password:'Ne
 assert.equal((await confirmCode('test@example.invalid',backupCodes[1])).status,303)
 assert.equal((await worker.fetch(new Request('https://test.invalid/scanner.js'),env)).status,200)
 console.log('OK: private multi-code recovery, separate accounts, single-use codes, old sessions revoked, 7-day opt-in and local inventory scanner')
+
+const adminLoginHtml=await (await worker.fetch(new Request('https://test.invalid/login'),env)).text()
+assert.match(adminLoginHtml,/rel="manifest" href="\/manifest\.webmanifest\?admin=1"/)
+assert.match(adminLoginHtml,/rel="apple-touch-icon" sizes="180x180"/)
+const adminInstall=await (await worker.fetch(new Request('https://test.invalid/manifest.webmanifest?admin=1'),env)).json()
+assert.equal(adminInstall.short_name,'Encarguito Admin')
+assert.equal(adminInstall.start_url,'/admin')
+console.log('OK: the iPhone can install the administrator directly from the signed-out login page')

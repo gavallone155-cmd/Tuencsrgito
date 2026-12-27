@@ -11,9 +11,16 @@ function installAdminNotifications(side){
   opt.hidden=active;test.hidden=!active;off.hidden=!active
   status.textContent=active?'Avisos activos en este dispositivo.':''
  }
+ const appleMobile=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
+ const standalone=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches
+ if(appleMobile&&!standalone){
+  opt.disabled=true
+  status.textContent='En Safari toca Compartir → Agregar a pantalla de inicio. Abre el icono Encarguito Admin y activa los avisos.'
+  return
+ }
  if(!('Notification' in window)||!('PushManager' in window)||!navigator.serviceWorker){
   opt.disabled=true
-  status.textContent=/iPhone|iPad/.test(navigator.userAgent)?'En Safari, agrega Administración a la pantalla de inicio y ábrela desde su icono.':'Este navegador no admite avisos con la página cerrada.'
+  status.textContent='Este navegador no admite avisos con la página cerrada.'
   return
  }
  let registration,publicKey,currentDevice
