@@ -240,7 +240,12 @@ body:not(.dash) .search{min-width:0;border-radius:24px}
 .shelf-add{flex:0 0 36px;height:36px;border-radius:12px;background:#133e69;color:#fff;font-size:22px;line-height:1}.shelf-card button:focus-visible{outline:2px solid #1763a6;outline-offset:-3px}
 @media(max-width:540px){.category-shelf{padding-inline:9px}.shelf-track{grid-auto-columns:clamp(132px,40vw,179px);gap:8px}.shelf-arrow{width:32px;height:32px}.shelf-title>div{gap:4px}}
 .dash #sidebar{background:var(--blue)}.dash .dashcta,.dash .navbtn.selected{background:#184777;color:white}.web-order{padding:14px 0;border-bottom:1px solid var(--line)}.web-order:last-child{border-bottom:0}.scan-fields input{flex:1;min-width:140px}#scanVideo{width:100%;max-height:280px;border-radius:12px}
-.push-controls{flex:1 1 100%;display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:4px 0}.push-controls button{min-height:40px;border:1px solid #c4d6e7;padding:8px 11px;border-radius:10px;background:#edf5fb;color:#10375e;font-weight:700;font-size:13px}.push-controls small{color:#3e5973;line-height:1.3;font-size:13px}/* Whole dollars carry the emphasis across the public catalog. */
+.push-controls{flex:1 1 100%;display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:4px 0}.push-controls button{min-height:40px;border:1px solid #c4d6e7;padding:8px 11px;border-radius:10px;background:#edf5fb;color:#10375e;font-weight:700;font-size:13px}.push-controls small{color:#3e5973;line-height:1.3;font-size:13px}.push-controls{display:grid;gap:9px;padding:12px;border:1px solid #cbddec;border-radius:14px;background:#f8fbff;scroll-margin-top:12px}
+.push-title,.push-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.push-title b{font-size:15px}.push-title span{color:#46607f;font-size:13px}
+.push-actions #pushOptIn{background:#174773;color:#fff;border-color:#174773}
+.chat-notice{position:fixed;z-index:1500;top:calc(12px + env(safe-area-inset-top));right:12px;max-width:min(360px,calc(100% - 24px));background:#174773;color:#fff;padding:14px 16px;border-radius:12px;box-shadow:0 6px 20px #102c5055;font-size:15px}
+.chat-notice button{display:block;margin-top:7px;color:#fff;text-decoration:underline}
+/* Whole dollars carry the emphasis across the public catalog. */
 .retail-price{display:inline-flex;align-items:flex-start;gap:1px;white-space:nowrap;color:var(--blue);font-weight:760;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.04em}
 .retail-price .retail-dollars{font-size:1em}
 .retail-price .retail-currency,.retail-price .retail-cents{font-size:.55em;line-height:1.15;margin-top:.12em;letter-spacing:0}
@@ -648,10 +653,14 @@ async function checkInbox(){
  try{
  const list=await api('inbox')
  if(!Array.isArray(list))return
- if(!pushDeviceActive&&previousInbox&&list.some(t=>t.pending&&previousInbox.get(t.id)!==t.updated))playNotice()
+ if(previousInbox&&list.some(t=>t.pending&&previousInbox.get(t.id)!==t.updated)){
+  showChatNotice('Tienes un nuevo mensaje en el chat de Tu Encarguito.')
+  if(!pushDeviceActive)playNotice()
+ }
  previousInbox=new Map(list.map(t=>[t.id,t.updated]))
  inbox=list
  const n=list.filter(x=>x.pending).length
+ if($('chatPending'))$('chatPending').textContent=n?(n===1?'1 chat por responder':n+' chats por responder'):'Sin chats pendientes'
  $('inbox').textContent='Mensajes'+(n?' ('+n+')':'');const sb=$('sidebar')?.querySelector('[data-id=chat]');if(sb)sb.innerHTML=navIcon('chat')+'Mensajes'+(n?' ('+n+')':'')
  $('inbox').classList.toggle('green',!!n)
  document.title=(n?'('+n+') ':'')+'Mensajes · Tu Encarguito'
@@ -781,6 +790,7 @@ function buildDash(){
  month.onchange=()=>{if(month.value){monthValue=month.value;refreshFinance()}}
  const target=location.hash.slice(1)
  switchDash(target==='chat'&&role!=='cashier'?'chat':target==='web-orders'&&owner?'web-orders':owner?'home':role==='manager'?'stock':'pos')
+ if(target==='avisos')$('avisos')?.scrollIntoView({block:'start'})
 }
 function switchDash(k){
  if(!admin||(!owner&&['home','sales','team','expenses','reports','web-orders','store-settings'].includes(k))||(role==='cashier'&&['chat','orders','accounts'].includes(k)))return

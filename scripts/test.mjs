@@ -464,7 +464,7 @@ globalThis.fetch=async(url,options)=>{
  return new Response(null,{status:201})
 }
 try{
- assert.equal((await pushPost('admin-push/test',{endpoint:device.endpoint})).status,200)
+ assert.equal((await pushPost('admin-push/test',{endpoint:device.endpoint,activation:true})).status,200)
  const tasks=[]
  const ctx={waitUntil(task){tasks.push(task)}}
  const visitorHeaders={...pushHeaders,cookie:'','x-visitor':crypto.randomUUID()+crypto.randomUUID()}
@@ -526,3 +526,8 @@ const adminInstall=await (await worker.fetch(new Request('https://test.invalid/m
 assert.equal(adminInstall.short_name,'Encarguito Admin')
 assert.equal(adminInstall.start_url,'/admin')
 console.log('OK: the iPhone can install the administrator directly from the signed-out login page')
+
+assert.match(landing,/Probar en esta página/)
+assert.match(landing,/Tienes un nuevo mensaje en el chat de Tu Encarguito/)
+assert.match(landing,/activation:true/)
+console.log('OK: visible chat alerts, preview and opt-in confirmation')

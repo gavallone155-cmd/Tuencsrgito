@@ -32,7 +32,8 @@ const pushMessages={
  conversation:{title:'Tienes una nueva conversación',body:'Abre Mensajes para responder.',target:'/admin#chat'},
  message:{title:'Tienes un nuevo mensaje',body:'Abre Mensajes para responder.',target:'/admin#chat'},
  order:{title:'Tienes una nueva orden',body:'Revisa el pedido en el administrador.',target:'/admin#web-orders'},
- test:{title:'Notificaciones de Tu Encarguito',body:'Ya están activas las notificaciones.',target:'/admin'}
+ activation:{title:'Tu Encarguito',body:'Activaste las notificaciones de Tu Encarguito.',target:'/admin#avisos'},
+ test:{title:'Prueba de Tu Encarguito',body:'Los avisos del chat llegan a este dispositivo.',target:'/admin#avisos'}
 }
 async function sendAdminPush(env,kind,onlyEmail='',onlyEndpoint=''){
  const owners=ownEmails(env)
@@ -79,7 +80,7 @@ async function adminPushRoute(request,env,url,role,email){
  }
  if(url.pathname==='/api/admin-push/test'){
   if(!await rateLimit(request,env,'push-test',email))return fail('Espera antes de enviar otra prueba.',429)
-  const sent=await sendAdminPush(env,'test',email,data.endpoint)
+  const sent=await sendAdminPush(env,data.activation===true?'activation':'test',email,data.endpoint)
   return sent?json({sent}):fail('El servicio de avisos no aceptó la prueba. Verifica el permiso y vuelve a activar las notificaciones.',502)
  }
  return fail('No encontrado.',404)
