@@ -219,6 +219,13 @@ body:not(.dash) .search{min-width:0;border-radius:24px}
  #newYear{font-size:11px;gap:4px}
  #newYear b{font-size:13px}
 }
+#items .picture img.capture,.gallery img.capture,.related img.capture,.thumb img.capture{object-fit:cover;object-position:50% 50%}
+.gallery button[aria-pressed=true]{outline:2px solid #144f85;outline-offset:2px;border-radius:8px}
+#imageZoom{display:grid;place-items:center;position:relative;padding:0;max-width:100%;min-width:0;cursor:zoom-in}
+#imageZoom:after{content:'Ampliar';position:absolute;bottom:8px;right:8px;background:#fff;color:#0c3863;box-shadow:0 2px 8px #17394a26;padding:6px 12px;border-radius:16px;font-size:12px;font-weight:650}
+#imageZoom[aria-pressed=true]{cursor:zoom-out}
+#imageZoom[aria-pressed=true]:after{content:'Reducir'}
+#imageZoom[aria-pressed=true] #mainphoto{width:100%;max-width:100%;height:auto;max-height:none;aspect-ratio:auto;object-fit:contain}
 </style>
 <div class="bar"><span data-icon="pin"></span>Valera · Retira en el C.C. Lameda, local 10</div>
 <header class="wrap"><a class="logo" href="/"><i></i><div>Tu Encarguito</div></a>
@@ -283,7 +290,7 @@ async function load(){
  }catch{$('loading').hidden=false;$('loading').innerHTML='No se pudo cargar el catálogo. <button class="text" data-action="retry">Reintentar</button>'}
 }
 const originalPhoto=src=>/^\/foto\/[a-zA-Z0-9_.-]+$/.test(src)?src+'?calidad=original':src
-const photo=(x,cls='',original=false)=>'<img class="'+cls+'" src="'+esc(original?originalPhoto(x.img):x.img)+'"'+(!original&&originalPhoto(x.img)!==x.img?' srcset="'+esc(x.img)+' 1x, '+esc(originalPhoto(x.img))+' 2x"':'')+' alt="'+esc(x.n)+'" '+(original?'fetchpriority="high"':'loading="lazy"')+' decoding="async">'
+const photo=(x,cls='',original=false)=>'<img class="'+cls+'" src="'+esc(original?originalPhoto(x.img):x.img)+'"'+(cls==='catalogPhoto'&&originalPhoto(x.img)!==x.img?' srcset="'+esc(x.img)+' 1x, '+esc(originalPhoto(x.img))+' 2x"':'')+' alt="'+esc(x.n)+'" '+(original?'fetchpriority="high"':'loading="lazy"')+' decoding="async">'
 document.addEventListener('load',e=>{
  const im=e.target
  if(im.tagName==='IMG'&&im.src.includes('/foto/'))im.classList.toggle('capture',im.naturalHeight>im.naturalWidth*1.95)
@@ -354,7 +361,7 @@ function render(){
  $('items').innerHTML=list.slice(0,limit).map(x=>{
  let id=x.id,n=esc(x.n),add=button('add',id,admin?'Añadir a caja':'Añadir a la bolsa','circle add',ico('plus'))
  if(admin)return '<div class="line"><div class="thumb">'+photo(x)+'</div><div class="grow"><b>'+n+'</b><br>'+amount(x)+' · <small>'+stock(x)+'</small></div>'+(owner?button('edit',id,'Editar','btn light'):role==='manager'?button('stock',id,'Stock','btn light'):'')+(x.stock!==0?add:'')+'</div>'
- return '<article class="tile"><div style="position:relative">'+button('detail',id,x.n,'picture',photo(x)+(x.promo?'<span class="tag">Oferta</span>':''))+button('fav',id,favs.has(id)?'Quitar de favoritos':'Guardar favorito','circle heart '+(favs.has(id)?'active':''),ico('heart'))+'<div class="mobileadd">'+add+'</div></div><div class="info">'+button('detail',id,x.n,'item','<small>'+esc(x.brand||'')+'</small><b>'+n+'</b>'+tilePrice(x))+'<div class="desktopadd">'+add+'</div></div></article>'
+ return '<article class="tile"><div style="position:relative">'+button('detail',id,x.n,'picture',photo(x,'catalogPhoto')+(x.promo?'<span class="tag">Oferta</span>':''))+button('fav',id,favs.has(id)?'Quitar de favoritos':'Guardar favorito','circle heart '+(favs.has(id)?'active':''),ico('heart'))+'<div class="mobileadd">'+add+'</div></div><div class="info">'+button('detail',id,x.n,'item','<small>'+esc(x.brand||'')+'</small><b>'+n+'</b>'+tilePrice(x))+'<div class="desktopadd">'+add+'</div></div></article>'
  }).join('')||'<div class="blank"><h3>'+(onlyFav&&!favs.size?'Aún no tienes favoritos':'Sin resultados')+'</h3><p>Explora otras categorías o busca otra marca.</p>'+button('reset','','Ver todo','btn center')+'</div>'
  $('more').hidden=list.length<=limit
 }
@@ -369,8 +376,14 @@ function detail(x){
  let photos=[x.img,...x.extra||[]]
  let gallery=photos.length<2?'':'<div class="row gallery">'+photos.map((img,i)=>button('gallery',i,'Foto '+(i+1),'',photo({...x,img}))).join('')+'</div>'
  let related=all.filter(y=>y.id!==x.id&&y.c===x.c&&y.stock!==0).sort((a,b)=>Math.abs(price(a)-price(x))-Math.abs(price(b)-price(x))).slice(0,3)
- modal(x.n,photo(x,'photo',true).replace('<img ','<img id="mainphoto" ')+gallery+'<div class="row between">'+amount(x)+' <span>'+stock(x)+'</span></div><small>'+x.c+' · Ref. '+x.id.slice(0,8).toUpperCase()+'</small>'+button('add',x.id,'Añadir a mi bolsa','btn red')+'<a class="center text" target="_blank" rel="noopener" href="https://wa.me/584125102502?text='+encodeURIComponent('Hola, quisiera confirmar talla, foto y disponibilidad de '+x.n+' (ref. '+x.id.slice(0,8)+').')+'">Consultar por WhatsApp</a>'+button('share',x.id,'Copiar enlace del producto','text')+(related.length?'<h3>También te puede gustar</h3><div class="related">'+related.map(y=>button('detail',y.id,y.n,'',photo(y)+esc(y.n)+'<br><b>'+usd(price(y))+'</b>')).join('')+'</div>':''))
+ modal(x.n,'<button type="button" id="imageZoom" aria-label="Ampliar foto" aria-pressed="false" data-action="imagezoom">'+photo(x,'photo',true).replace('<img ','<img id="mainphoto" ')+'</button>'+gallery+'<div class="row between">'+amount(x)+' <span>'+stock(x)+'</span></div><small>'+x.c+' · Ref. '+x.id.slice(0,8).toUpperCase()+'</small>'+button('add',x.id,'Añadir a mi bolsa','btn red')+'<a class="center text" target="_blank" rel="noopener" href="https://wa.me/584125102502?text='+encodeURIComponent('Hola, quisiera confirmar talla, foto y disponibilidad de '+x.n+' (ref. '+x.id.slice(0,8)+').')+'">Consultar por WhatsApp</a>'+button('share',x.id,'Copiar enlace del producto','text')+(related.length?'<h3>También te puede gustar</h3><div class="related">'+related.map(y=>button('detail',y.id,y.n,'',photo(y)+esc(y.n)+'<br><b>'+usd(price(y))+'</b>')).join('')+'</div>':''))
+ dlg.querySelector('.gallery button')?.setAttribute('aria-pressed','true')
  dlg.scrollTop=0
+}
+function setPhotoZoom(zoom){
+ const btn=$('imageZoom')
+ btn.setAttribute('aria-pressed',String(zoom))
+ btn.setAttribute('aria-label',zoom?'Reducir foto':'Ampliar foto')
 }
 function counter(){
  save(key,bag)
@@ -468,7 +481,16 @@ document.addEventListener('click',async e=>{
  if(a==='brand'){b.blur();reset();$('brand').value=id;render();$('shop').scrollIntoView();return}
  if(a==='search'){$('shop').scrollIntoView();return}
  if(a==='status'){reset();statusFilter=id;render();return}
- if(a==='gallery'){const selected=b.querySelector('img');if(selected&&$('mainphoto'))$('mainphoto').src=originalPhoto(selected.getAttribute('src'));return}
+ if(a==='imagezoom'){setPhotoZoom(b.getAttribute('aria-pressed')!=='true');return}
+ if(a==='gallery'){
+  const selected=b.querySelector('img')
+  if(selected&&$('mainphoto')){
+   setPhotoZoom(false)
+   $('mainphoto').src=originalPhoto(selected.getAttribute('src'))
+   for(const el of b.parentElement.children)el.setAttribute('aria-pressed',String(el===b))
+  }
+  return
+ }
  if(a==='share'){
  let u=new URL('/',location.origin);u.searchParams.set('producto',id)
  try{await navigator.clipboard.writeText(u.href);b.textContent='Enlace copiado'}catch{b.outerHTML='<input readonly value="'+esc(u.href)+'">'}

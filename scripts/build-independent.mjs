@@ -9,13 +9,26 @@ const photos=Object.assign({},...fs.readdirSync('worker/photos').filter(file=>fi
 for(const [key,data] of Object.entries(photos)){if(!/^[a-zA-Z0-9_.-]+$/.test(key))throw Error('Nombre de foto inválido');fs.writeFileSync(path.join(out,'assets/foto',key+'.webp'),Buffer.from(data.split(',')[1],'base64'))}
 fs.cpSync('worker/media',out+'/assets/media',{recursive:true})
 const views=JSON.parse(fs.readFileSync('worker/product-images.json','utf8'))
+const products=JSON.parse(catalog)
 for(const [id,entry] of Object.entries(views)){
- if(!JSON.parse(catalog).some(x=>x.id===id)||!entry.images.every(url=>url.startsWith('/foto/'+id+'-vista-')&&photos[url.slice(6)]))throw Error('Galería incompleta para '+id)
+ if(!products.some(x=>x.id===id)||!entry.images.every(url=>url.startsWith('/foto/'+id+'-vista-')&&photos[url.slice(6)]))throw Error('Galería incompleta para '+id)
+}
+// Keep full-size catalog photos local and retain optional overrides for the operator.
+const originalAssets=path.join(out,'assets','foto-original')
+fs.mkdirSync(originalAssets,{recursive:true})
+const placeholders=new Set(['/foto/missing','/foto/beb5d857-c13a-521d-bf00-003320f0b468'])
+const catalogPaths=products.flatMap(p=>[p.img,...p.extra])
+for(const url of catalogPaths){
+ if(!/^\/foto\/[a-zA-Z0-9_-]+$/.test(url)||!photos[url.slice(6)])throw Error('Referencia de foto inválida '+url)
+ if(placeholders.has(url))continue
+ const filename=url.slice(6)+'.webp'
+ const local=path.join('worker','originals',filename)
+ const image=fs.readFileSync(local)
+ if(image.toString('ascii',0,4)!=='RIFF'||image.toString('ascii',8,12)!=='WEBP'||image.readUInt32LE(4)+8!==image.length)throw Error('WebP inválido '+local)
+ fs.writeFileSync(path.join(originalAssets,filename),image)
 }
 const originalDir=process.env.TUENCARGUITO_FOTOS_ORIGINALES
 if(originalDir){
- const originalAssets=path.join(out,'assets','foto-original')
- fs.mkdirSync(originalAssets,{recursive:true})
  for(const key of Object.keys(photos)){
   const filename=key+'.webp'
   const source=path.join(originalDir,filename)

@@ -10,7 +10,7 @@ Cloudflare permite crear el servicio y su base D1 a partir del repositorio. Inic
 
 ### Fotos originales del catálogo
 
-Para incluir las fotos en alta resolución, extrae la carpeta `fotos/` del respaldo `TuEncarguito_Catalogo_803.zip` y define `TUENCARGUITO_FOTOS_ORIGINALES` con su ruta absoluta al ejecutar `npm run build`. Las fotos se vinculan por la misma referencia que el catálogo. Si falta un original, el Worker muestra la miniatura existente.
+La compilación incorpora automáticamente 862 fotos grandes de `worker/originals` y las 47 vistas de producto de `worker/photos`. Hay 801 productos con foto y dos fichas con imagen provisional porque no tienen foto de origen. El catálogo carga miniaturas y las fichas permiten ampliar las fotos. Para sustituir archivos durante una compilación concreta, se puede apuntar `TUENCARGUITO_FOTOS_ORIGINALES` a una carpeta de WebP con los mismos nombres. Es opcional.
 
 ## Puesta en producción en la cuenta de Cloudflare del propietario
 

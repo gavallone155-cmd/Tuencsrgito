@@ -372,3 +372,23 @@ try{
  assert.equal((await authPost('/login',{...recoverBody,password:pwd},'127.0.0.9')).status,303)
 }finally{globalThis.fetch=networkFetch}
 console.log('OK: 47 product views, 2 video clips, one-time recovery and email recipient restrictions (mock delivery)')
+
+const originals=fs.readdirSync('worker/originals').filter(k=>k.endsWith('.webp'))
+assert.equal(originals.length,862)
+const defaultPaths=new Set(list.flatMap(p=>[p.img,...p.extra]))
+for(const file of originals){
+ const photo='/foto/'+file.slice(0,-5)
+ assert.ok(defaultPaths.has(photo),photo)
+ const response=await publicRequest(photo+'?calidad=original')
+ assert.equal(response.status,200,photo)
+ const data=Buffer.from(await response.arrayBuffer())
+ assert.ok(data.equals(fs.readFileSync('dist/assets/foto-original/'+file)),photo)
+ assert.equal(data.toString('ascii',8,12),'WEBP')
+}
+const indexPage=await (await publicRequest('/catalogo')).text()
+assert.ok((indexPage.match(/<img loading="lazy"/g)||[]).length>=800)
+const multi=list.find(p=>p.extra.length>=4)
+const productHTML=await (await publicRequest('/producto/'+multi.id)).text()
+for(const src of multi.extra)assert.ok(productHTML.includes(src+'?calidad=original'))
+assert.ok(productHTML.includes('/?producto='+multi.id))
+console.log('OK: 862 original photos, catalog thumbnails and links to full-resolution galleries')
