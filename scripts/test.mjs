@@ -45,7 +45,7 @@ assert.equal((await call('/api/sales')).length,1)
 console.log('OK: access, catalog, local images, promos, POS, idempotency, stock')
 assert.equal(new Set(list.map(x=>x.id)).size,803)
 assert.equal(new Set(list.map(x=>x.c)).size,9)
-assert.equal(list.flatMap(x=>x.extra).length,61)
+assert.equal(list.flatMap(x=>x.extra).length,108)
 for(const x of list.flatMap(x=>x.extra))await call(x)
 const readAsVisitor=await call('/api/catalog',undefined,false)
 assert.equal(readAsVisitor.admin,false)
@@ -58,7 +58,7 @@ await call('/api/sales',undefined,true,404)
 env.STORE_OWNER=prev
 await call('/api/product',{...p,id:null,stock:1,img:'https://example.com/test.webp',n:'Producto de prueba'})
 assert.equal((await catalog()).length,804)
-console.log('OK: 803 products, 9 categories, 61 extra photos, admin-only sales and editing')
+console.log('OK: 803 products, 9 categories, 108 extra photos, admin-only sales and editing')
 const landing=await call('/',undefined,false)
 assert.equal((landing.match(/<img fetchpriority="high"/g)||[]).length,8)
 assert.ok(landing.includes('/foto/hero?v=4'))
@@ -335,3 +335,40 @@ for(const file of ['wrangler.jsonc','wrangler.template.json']){
  assert.deepEqual(config.routes,[{pattern:'tuencargito.com',custom_domain:true},{pattern:'www.tuencargito.com',custom_domain:true}])
 }
 console.log('OK: custom domains declared in deployment configuration; HTTPS and www fallback')
+const views=JSON.parse(fs.readFileSync('worker/product-images.json'))
+assert.equal(Object.keys(views).length,20)
+assert.equal(Object.values(views).flatMap(x=>x.images).length,47)
+for(const [id,v] of Object.entries(views)){
+ const x=list.find(item=>item.id===id)
+ assert.deepEqual([x.img,...x.extra],[...v.images,'/foto/'+id])
+ assert.equal(new URL(v.page).protocol,'https:')
+}
+for(const clip of ['solo4','runfalcon']){
+ const r=await worker.fetch(new Request('https://test.invalid/media/'+clip+'.mp4'),env)
+ assert.equal(r.status,200)
+ assert.equal(Buffer.from(await r.arrayBuffer()).subarray(4,8).toString(),'ftyp')
+}
+assert.ok(landing.includes('¡Feliz Año 2027!'))
+const loginHTML=await call('/login',undefined,false)
+assert.ok(loginHTML.includes('/recover')&&loginHTML.includes('/activate')&&loginHTML.includes('/setup'))
+const recoverBody={email:'sister@example.invalid'}
+assert.equal((await authPost('/recover',recoverBody)).status,503)
+const sent=[]
+env.RESEND_API_KEY='test';env.ACCESS_FROM='store@example.invalid'
+globalThis.fetch=async (url,opts)=>{
+ assert.equal(url,'https://api.resend.com/emails')
+ sent.push(JSON.parse(opts.body))
+ return Response.json({})
+}
+try{
+ assert.equal((await authPost('/recover',{email:'unknown@example.invalid'})).status,200)
+ assert.equal(sent.length,0)
+ assert.equal((await authPost('/recover',recoverBody)).status,200)
+ assert.equal(sent.length,1)
+ assert.deepEqual(sent[0].to,[recoverBody.email])
+ const activation=sent[0].text.match(/activate#([0-9a-f]{64})/)[1]
+ assert.equal((await authPost('/activate',{token:activation,password:pwd},'127.0.0.9')).status,303)
+ assert.equal((await authPost('/activate',{token:activation,password:pwd},'127.0.0.9')).status,403)
+ assert.equal((await authPost('/login',{...recoverBody,password:pwd},'127.0.0.9')).status,303)
+}finally{globalThis.fetch=networkFetch}
+console.log('OK: 47 product views, 2 video clips, one-time recovery and email recipient restrictions (mock delivery)')

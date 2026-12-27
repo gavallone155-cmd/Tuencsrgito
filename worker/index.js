@@ -9,6 +9,16 @@ async function inventory(db){
  const items=new Map(catalog.map(x=>[x.id,{...x,stock:null,promo:null,rev:0}]))
  const {results}=await db.prepare('SELECT * FROM products').all()
  for(const x of results)items.set(x.id,{...items.get(x.id),...x})
+ // Preserve inventory and custom photos from D1. Move the old packshot to the end.
+ for(const [id,{images}] of Object.entries(productViews)){
+  const item=items.get(id)
+  if(!item)continue
+  const original='/foto/'+id
+  if(item.img===original)item.img=images[0]
+  item.extra=[...new Set([...images,...(item.extra||[]),original])].filter(src=>src!==item.img)
+  if(item.n==='Best solo 4 azul')item.n='Beats Solo 4 azul'
+  if(!item.brand)item.brand=new URL(productViews[id].page).hostname.includes('adidas.')?'ADIDAS':item.n.startsWith('Beats ')?'BEATS':''
+ }
  return items
 }
 const encodeText=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
@@ -84,6 +94,7 @@ async function generateReport(question,room,db,rows,now){
 const storeHandler={async fetch(request,env){
  const url=new URL(request.url), path=url.pathname, db=env.DB
  if(['GET','HEAD'].includes(request.method)){
+  if(/^\/media\/(solo4|runfalcon)\.mp4$/.test(path))return env.ASSETS.fetch(request)
   if(path==='/manifest.webmanifest')return new Response(JSON.stringify({id:'/',name:'Tu Encarguito',short_name:'Tu Encarguito',description:'Tu Encarguito USA · Valera',lang:'es-VE',start_url:'/',scope:'/',display:'standalone',background_color:'#f3f5f8',theme_color:'#f3f5f8',icons:[192,512].map(n=>({src:'/app-icon-'+n+'.png?v=2',sizes:n+'x'+n,type:'image/png',purpose:'any'}))}),{headers:{'content-type':'application/manifest+json;charset=utf-8','cache-control':'public,max-age=300'}})
   if(path==='/apple-touch-icon.png')return env.ASSETS.fetch(new Request(new URL('/app-icon-180.png',url),{method:request.method}))
   if(/^\/app-icon-(180|192|512)\.png$/.test(path))return env.ASSETS.fetch(new Request(url,{method:request.method}))

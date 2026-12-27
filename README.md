@@ -1,6 +1,6 @@
 # Tu Encarguito USA — entrega independiente
 
-Código editable de la tienda de Valera. Incluye el catálogo de 803 productos, 868 archivos de imagen optimizados, carrito, chat, administración, inventario, POS, comprobantes, clientes, encargos, créditos, abonos, gastos, reportes, Encarguito AI (consultas automáticas basadas en datos reales), grupos privados y roles. No requiere cuenta ni dominio de ChatGPT.
+Código editable de la tienda de Valera. Incluye el catálogo de 803 productos, 915 archivos de imagen optimizados, carrito, chat, administración, inventario, POS, comprobantes, clientes, encargos, créditos, abonos, gastos, reportes, Encarguito AI (consultas automáticas basadas en datos reales), grupos privados y roles. No requiere cuenta ni dominio de ChatGPT.
 
 ## Despliegue asistido
 
@@ -33,3 +33,13 @@ Para incluir las fotos en alta resolución, extrae la carpeta `fotos/` del respa
 - Autenticación propia: contraseñas derivadas mediante PBKDF2-SHA256 de 100.000 iteraciones (límite del runtime Workers) con HMAC y secreto independiente de la base, sesión aleatoria con cookie segura, tokens de invitación de un solo uso, límites de intentos. No se confía en cabeceras de identidad externas. No hay servicio de recuperación por correo configurado; el dueño puede volver a generar invitaciones para el equipo. Guarda la contraseña propietaria en un gestor seguro.
 - Las pruebas automatizadas locales cubren roles, catálogos, importes, créditos, abonos, informes y autenticación. La prueba del servidor desplegado y del acceso desde Venezuela está pendiente.
 - El dominio y el alojamiento sólo se consideran migrados tras el despliegue real en Cloudflare y la validación del certificado.
+
+## Acceso y ayuda
+
+Configura la primera cuenta en `https://www.tuencargito.com/setup` con el correo exacto de STORE_OWNER y el código de instalación. Este formulario solo crea la primera cuenta de ese correo. Para activar una cuenta adicional, entra en Administración → Usuarios y roles y genera una invitación privada. Tanto STORE_OWNER como STORE_ADMIN representan propietarios con acceso completo. Para una encargada que deba atender chats sin ver márgenes, usa el rol Encargada del panel. No añadas su correo a STORE_ADMIN. El sonido opcional funciona con el panel abierto y visible.
+
+La recuperación por correo es opcional. Para habilitarla, el propietario configura en Cloudflare el secreto RESEND_API_KEY de su servicio Resend y la variable ACCESS_FROM con un remitente de su dominio verificado. Sin estos valores se conservan la configuración inicial y las invitaciones manuales. El formulario en /recover solo envía correo a direcciones autorizadas en la tienda. Al activar el enlace se invalidan las sesiones anteriores de esa cuenta. El enlace vence en 30 minutos. Nunca guardes enlaces privados, contraseñas, ni secretos en GitHub.
+
+## Catálogo y portada
+
+Las fuentes de las 47 nuevas vistas se registran en worker/product-images.json. Las fotos anteriores siguen en las galerías. Las portadas guardadas por la tienda con enlaces propios tienen prioridad. Los dos videos en worker/media presentan distintos ángulos de los productos, se pueden pausar y respetan las preferencias de movimiento reducido. La felicitación de Año Nuevo se oculta el 11 de enero de 2027 a las 00:00 de Venezuela.
