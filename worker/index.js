@@ -93,11 +93,12 @@ async function generateReport(question,room,db,rows,now){
  }
  return privateRoom?'Puedo consultar reportes de ventas, ganancias, gastos, formas de pago, productos más vendidos, inventario y mensajes pendientes. Escribe por ejemplo: «Reporte de hoy», «Ganancias este mes» o «Ventas 2026-12».':'Puedo consultar existencias, productos más vendidos por unidades y conversaciones pendientes. Escribe «Inventario», «Productos más vendidos del mes» o «Mensajes pendientes».'
 }
-const storeHandler={async fetch(request,env){
+const storeHandler={async fetch(request,env,ctx){
  const url=new URL(request.url), path=url.pathname, db=env.DB
  if(['GET','HEAD'].includes(request.method)){
+  if(path==='/admin-sw.js')return new Response((await env.ASSETS.fetch(request)).body,{headers:{'content-type':'text/javascript; charset=utf-8','cache-control':'no-cache','service-worker-allowed':'/'}})
   if(/^\/media\/(solo4|runfalcon)\.mp4$/.test(path))return env.ASSETS.fetch(request)
-  if(path==='/manifest.webmanifest')return new Response(JSON.stringify({id:'/',name:'Tu Encarguito',short_name:'Tu Encarguito',description:'Tu Encarguito USA · Valera',lang:'es-VE',start_url:'/',scope:'/',display:'standalone',background_color:'#f3f5f8',theme_color:'#f3f5f8',icons:[192,512].map(n=>({src:'/app-icon-'+n+'.png?v=2',sizes:n+'x'+n,type:'image/png',purpose:'any'}))}),{headers:{'content-type':'application/manifest+json;charset=utf-8','cache-control':'public,max-age=300'}})
+  if(path==='/manifest.webmanifest')return new Response(JSON.stringify({id:url.searchParams.has('admin')?'/admin':'/',name:url.searchParams.has('admin')?'Tu Encarguito Admin':'Tu Encarguito',short_name:'Tu Encarguito',description:'Tu Encarguito USA · Valera',lang:'es-VE',start_url:url.searchParams.has('admin')?'/admin':'/',scope:'/',display:'standalone',background_color:'#f3f5f8',theme_color:'#f3f5f8',icons:[192,512].map(n=>({src:'/app-icon-'+n+'.png?v=2',sizes:n+'x'+n,type:'image/png',purpose:'any'}))}),{headers:{'content-type':'application/manifest+json;charset=utf-8','cache-control':'public,max-age=300'}})
   if(path==='/apple-touch-icon.png')return env.ASSETS.fetch(new Request(new URL('/app-icon-180.png',url),{method:request.method}))
   if(/^\/app-icon-(180|192|512)\.png$/.test(path))return env.ASSETS.fetch(new Request(url,{method:request.method}))
  }
@@ -108,7 +109,8 @@ const storeHandler={async fetch(request,env){
  const owner=!!email&&owners.includes(email)
  const role=owner?'owner':email&&!path.startsWith('/foto/')?(await db.prepare('SELECT role FROM staff WHERE email=?').bind(email).first())?.role||'':''
  const admin=['owner','manager','cashier'].includes(role),support=owner||role==='manager'
- if(path.startsWith('/api/shop/'))return commerceRoute(request,env,url,{owner,email})
+ if(path.startsWith('/api/admin-push/'))return adminPushRoute(request,env,url,role,email)
+ if(path.startsWith('/api/shop/'))return commerceRoute(request,env,url,{owner,email},ctx)
  const visitor=request.headers.get('x-visitor')||''
  const hasKey=/^[a-f0-9-]{72}$/.test(visitor)
  const now=Date.now()
@@ -204,7 +206,7 @@ const storeHandler={async fetch(request,env){
   }
   if(path==='/admin'&&!email)return Response.redirect(new URL('/login',url),302)
   if(path==='/admin'&&!admin)return new Response('Acceso reservado al equipo. Inicia sesión con el correo registrado por la tienda.',{status:403})
-  if(path==='/'||path==='/admin')return new Response(path==='/'?await storefront(db).catch(()=>page.replace('<!--seo-home-meta-->',seoHomeMeta)):page.replace('<!--seo-home-meta-->','<title>Administración · Tu Encarguito USA</title><meta name="robots" content="noindex,nofollow">'),{headers:{'content-type':'text/html;charset=utf-8','cache-control':'private,no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff',"content-security-policy":"default-src 'self'; script-src 'unsafe-inline' https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js; style-src 'unsafe-inline'; img-src 'self' https: data:; object-src 'none'; base-uri 'none'; form-action 'self'"}})
+  if(path==='/'||path==='/admin')return new Response(path==='/'?await storefront(db).catch(()=>page.replace('<!--seo-home-meta-->',seoHomeMeta)):page.replace('/manifest.webmanifest','/manifest.webmanifest?admin=1').replace('<!--seo-home-meta-->','<title>Administración · Tu Encarguito USA</title><meta name="robots" content="noindex,nofollow">'),{headers:{'content-type':'text/html;charset=utf-8','cache-control':'private,no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff',"content-security-policy":"default-src 'self'; script-src 'unsafe-inline' https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js; style-src 'unsafe-inline'; img-src 'self' https: data:; object-src 'none'; base-uri 'none'; form-action 'self'"}})
   if(path==='/api/catalog'){
    const items=[...(await inventory(db)).values()]
    return json({admin,role:role||'',items:owner?items:items.map(({cost,rev,stock,barcode,...x})=>admin?{...x,rev,stock,barcode}:{...x,stock:stock===null?null:Math.min(stock,1)})})
@@ -220,6 +222,7 @@ const storeHandler={async fetch(request,env){
   if(agent?!support:!hasKey)return fail('Acceso restringido',403)
   if(typeof a.body!=='string'||!a.body.trim()||a.body.length>1000)return fail()
   let t=agent?await db.prepare('SELECT id FROM threads WHERE id=?').bind(a.id||'').first():await db.prepare('SELECT id FROM threads WHERE secret=?').bind(visitor).first()
+  const newThread=!t
   if(!t&&agent)return fail()
   const batch=[]
   if(!t){
@@ -231,6 +234,7 @@ const storeHandler={async fetch(request,env){
   if(!agent&&(await db.prepare('SELECT count(*) AS n FROM messages WHERE thread=? AND agent=0 AND ts>?').bind(t.id,now-60000).first()).n>=15)return fail('Espera un minuto para enviar más mensajes.',429)
   batch.push(db.prepare('INSERT INTO messages (thread,agent,body,ts) VALUES(?,?,?,?)').bind(t.id,agent?1:0,a.body.trim(),now),db.prepare('UPDATE threads SET pending=?,updated=? WHERE id=?').bind(agent?0:1,now,t.id))
   await db.batch(batch)
+  if(!agent)queueAdminPush(ctx,env,newThread?'conversation':'message')
   return chatLog(t.id)
  }
  if(!admin)return fail('Acceso restringido',403)
@@ -401,7 +405,7 @@ const storeHandler={async fetch(request,env){
 }}
 
 // Only public storefront pages and photos on the official domain may be indexed.
-export default {async fetch(request,env){
+export default {async fetch(request,env,ctx){
  const url=new URL(request.url),path=url.pathname
  // Keep every public entry point on the same HTTPS origin.
  if(url.hostname==='tuencargito.com'||(url.hostname===SEO_HOST&&url.protocol!=='https:')){
@@ -411,7 +415,7 @@ export default {async fetch(request,env){
  const publicPage=path==='/'||path==='/catalogo'||path==='/robots.txt'||path==='/sitemap.xml'||path.startsWith('/foto/')||path.startsWith('/producto/')
  const shareImage=path==='/app-icon-512.png'
  const routed=request.method==='HEAD'&&publicPage?new Request(request.url,{method:'GET',headers:request.headers}):request
- const response=await storeHandler.fetch(routed,env)
+ const response=await storeHandler.fetch(routed,env,ctx)
  const headers=new Headers(response.headers)
  if(url.hostname!==SEO_HOST||(!publicPage&&!shareImage)||response.status>=400)headers.set('X-Robots-Tag','noindex, nofollow')
  return new Response(request.method==='HEAD'?null:response.body,{status:response.status,statusText:response.statusText,headers})

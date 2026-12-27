@@ -26,6 +26,8 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+      - name: Instalar dependencias
+        run: npm ci
       - name: Compilar y probar la tienda
         run: npm test
       - name: Publicar en el Worker existente

@@ -227,8 +227,8 @@ body:not(.dash) .search{min-width:0;border-radius:24px}
 #imageZoom[aria-pressed=true]:after{content:'Reducir'}
 #imageZoom[aria-pressed=true] #mainphoto{width:100%;max-width:100%;height:auto;max-height:none;aspect-ratio:auto;object-fit:contain}
 
-.category-shelf{margin:22px 0}.shelf-title{display:flex;align-items:center;justify-content:space-between;gap:8px}.shelf-title h2{font-size:1.35rem}.shelf-title>div{display:flex;align-items:center;gap:6px}.shelf-arrow{border:1px solid var(--line);border-radius:100%;width:32px;height:32px;background:white;color:var(--blue);font-size:22px}.shelf-track{display:grid;grid-auto-flow:column;grid-auto-columns:clamp(145px,36vw,214px);gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:5px 0 14px}.shelf-card{scroll-snap-align:start;min-width:0}.shelf-card .picture{height:auto;aspect-ratio:1}.shelf-card .info{padding:10px;display:flex;align-items:end;justify-content:space-between}.shelf-card .add{flex:none}.dash #sidebar{background:var(--blue)}.dash .dashcta,.dash .navbtn.selected{background:#184777;color:white}.web-order{padding:14px 0;border-bottom:1px solid var(--line)}.web-order:last-child{border-bottom:0}.scan-fields input{flex:1;min-width:140px}#scanVideo{width:100%;max-height:280px;border-radius:12px}
-</style>
+.category-shelf{margin:22px 0}.shelf-title{display:flex;align-items:center;justify-content:space-between;gap:8px}.shelf-title h2{font-size:1.35rem}.shelf-title>div{display:flex;align-items:center;gap:6px}.shelf-arrow{border:1px solid var(--line);border-radius:100%;width:32px;height:32px;background:white;color:var(--blue);font-size:22px}.shelf-track{display:grid;grid-auto-flow:column;grid-auto-columns:clamp(145px,36vw,214px);gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:5px 0 14px}.shelf-track>.tile{scroll-snap-align:start;min-width:0}.shelf-track .tile .picture{height:auto;aspect-ratio:1}.shelf-track .tile .info{padding:10px 12px 14px}.shelf-track .tile .item{display:block;width:100%}.shelf-track .tile .item b{min-height:2.45em}.shelf-track .tile .mobileadd .add{background:#103f69;color:#fff}.dash #sidebar{background:var(--blue)}.dash .dashcta,.dash .navbtn.selected{background:#184777;color:white}.web-order{padding:14px 0;border-bottom:1px solid var(--line)}.web-order:last-child{border-bottom:0}.scan-fields input{flex:1;min-width:140px}#scanVideo{width:100%;max-height:280px;border-radius:12px}
+.push-controls{display:grid;gap:6px;padding:10px 8px}.push-controls button{min-height:40px;border-radius:10px;background:#edf7ff;color:#10375e;font-weight:700}.push-controls small{color:#e1effb;line-height:1.3}</style>
 <div class="bar"><span data-icon="pin"></span>Valera · Retira en el C.C. Lameda, local 10</div>
 <header class="wrap"><a class="logo" href="/"><i></i><div>Tu Encarguito</div></a>
 <label class="search"><span data-icon="search"></span><input id="q" type="search" placeholder="Busca productos, marcas o tallas" aria-label="Buscar productos"><button type="button" aria-label="Buscar" data-action="search" data-icon="search"></button></label>
@@ -340,6 +340,10 @@ stopTicker(matchMedia('(prefers-reduced-motion: reduce)').matches)
 pause.onclick=()=>{ticker.querySelector('.carousel').scrollLeft=0;stopTicker(!ticker.classList.contains('stopped'))}
 ticker.addEventListener('pointerdown',e=>{if(e.target.closest('.carousel'))ticker.querySelector('.belt').style.animationPlayState='paused'})
 for(let k of ['pointerup','pointercancel'])window.addEventListener(k,()=>ticker.querySelector('.belt').style.animationPlayState='')
+function storefrontTile(x){
+ const id=x.id,n=esc(x.n),add=button('add',id,'Añadir a la bolsa','circle add',ico('plus'))
+ return '<article class="tile"><div style="position:relative">'+button('detail',id,x.n,'picture',photo(x,'catalogPhoto')+(x.promo?'<span class="tag">Oferta</span>':''))+button('fav',id,favs.has(id)?'Quitar de favoritos':'Guardar favorito','circle heart '+(favs.has(id)?'active':''),ico('heart'))+'<div class="mobileadd">'+add+'</div></div><div class="info">'+button('detail',id,x.n,'item','<small>'+esc(x.brand||'')+'</small><b>'+n+'</b>'+tilePrice(x))+'<div class="desktopadd">'+add+'</div></div></article>'
+}
 function render(){
  const q=norm($('q').value.trim()),sort=$('sort').value
  $('cats').innerHTML=categories.map((c,i)=>button('cat',i,c,cat===i&&!onlyFav?'on':'')).join('')+button('favlist','','Favoritos',onlyFav?'on':'')
@@ -364,7 +368,7 @@ function render(){
  $('items').innerHTML=list.slice(0,limit).map(x=>{
  let id=x.id,n=esc(x.n),add=button('add',id,admin?'Añadir a caja':'Añadir a la bolsa','circle add',ico('plus'))
  if(admin)return '<div class="line"><div class="thumb">'+photo(x)+'</div><div class="grow"><b>'+n+'</b><br>'+amount(x)+' · <small>'+stock(x)+'</small></div>'+(owner?button('edit',id,'Editar','btn light'):role==='manager'?button('stock',id,'Stock','btn light'):'')+(x.stock!==0?add:'')+'</div>'
- return '<article class="tile"><div style="position:relative">'+button('detail',id,x.n,'picture',photo(x,'catalogPhoto')+(x.promo?'<span class="tag">Oferta</span>':''))+button('fav',id,favs.has(id)?'Quitar de favoritos':'Guardar favorito','circle heart '+(favs.has(id)?'active':''),ico('heart'))+'<div class="mobileadd">'+add+'</div></div><div class="info">'+button('detail',id,x.n,'item','<small>'+esc(x.brand||'')+'</small><b>'+n+'</b>'+tilePrice(x))+'<div class="desktopadd">'+add+'</div></div></article>'
+ return storefrontTile(x)
  }).join('')||'<div class="blank"><h3>'+(onlyFav&&!favs.size?'Aún no tienes favoritos':'Sin resultados')+'</h3><p>Explora otras categorías o busca otra marca.</p>'+button('reset','','Ver todo','btn center')+'</div>'
  $('more').hidden=list.length<=limit
 }
@@ -609,7 +613,7 @@ async function checkInbox(){
  try{
  const list=await api('inbox')
  if(!Array.isArray(list))return
- if(previousInbox&&list.some(t=>t.pending&&previousInbox.get(t.id)!==t.updated))playNotice()
+ if(!pushDeviceActive&&previousInbox&&list.some(t=>t.pending&&previousInbox.get(t.id)!==t.updated))playNotice()
  previousInbox=new Map(list.map(t=>[t.id,t.updated]))
  inbox=list
  const n=list.filter(x=>x.pending).length
@@ -659,7 +663,7 @@ setInterval(async()=>{
  try{const last=(await api('chat')).at(-1);if(last?.agent&&last.id>read('readMsg',0))$('contact').lastChild.nodeValue='Nueva respuesta'}catch{}
 },15000)
 setInterval(refreshLog,4500)
-setInterval(checkInbox,9000)
+setInterval(checkInbox,3500)
 const slides=[
  ['TECNOLOGÍA','Beats','Solo 4','Ver audífonos','solo4','d385f91d-851d-59ea-9237-7e5487308106'],
  ['ADIDAS','Runfalcon','en azul','Ver calzado','runfalcon','14293571-3b92-5b4b-9a6b-ed60aa5c8e3a'],
@@ -733,12 +737,14 @@ function buildDash(){
  side.querySelector('.menu-search input').oninput=e=>{const q=norm(e.target.value);for(const group of side.querySelectorAll('.menugroup')){let any=false;for(const b of group.querySelectorAll('.navbtn')){b.hidden=!norm(b.textContent).includes(q);if(!b.hidden)any=true}group.hidden=!any;if(any&&q)group.open=true}}
 
  document.body.append(side)
+ installAdminNotifications(side)
  main.insertAdjacentHTML('afterbegin','<button id="openMenu" aria-label="Abrir menú">☰ <span>Menú</span></button><div id="dashhead"><div><h1 id="dashTitle"></h1><p id="dashSub"></p><div id="dashLinks"><a href="/">Ver tienda</a><a href="/logout">Cerrar sesión</a></div></div><input id="dashMonth" type="month" aria-label="Mes de consulta" hidden></div><div id="dashcontent"></div>')
  $('openMenu').onclick=()=>document.body.classList.toggle('menu-open')
  const month=$('dashMonth')
  month.value=monthValue=localDay().slice(0,7)
  month.onchange=()=>{if(month.value){monthValue=month.value;refreshFinance()}}
- switchDash(owner?'home':role==='manager'?'stock':'pos')
+ const target=location.hash.slice(1)
+ switchDash(target==='chat'&&role!=='cashier'?'chat':target==='web-orders'&&owner?'web-orders':owner?'home':role==='manager'?'stock':'pos')
 }
 function switchDash(k){
  if(!admin||(!owner&&['home','sales','team','expenses','reports','web-orders'].includes(k))||(role==='cashier'&&['chat','orders','accounts'].includes(k)))return
@@ -1082,6 +1088,7 @@ async function sendAI(ask){
 setInterval(()=>{if(section==='ai'&&!document.hidden&&!aiBusy)loadAI()},10000)
 
 /* COMMERCE_UI */
+/* ADMIN_PUSH_UI */
 $('shopAccountLink').hidden=admin
 load()
 </script></html>

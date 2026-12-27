@@ -12,6 +12,7 @@ sql.exec(fs.readFileSync('drizzle/0004_pos.sql','utf8'))
 sql.exec(fs.readFileSync('drizzle/0005_encargos_credit.sql','utf8'))
 sql.exec(fs.readFileSync('drizzle/0006_independent_auth.sql','utf8'))
 sql.exec(fs.readFileSync('drizzle/0007_online_store.sql','utf8'))
+sql.exec(fs.readFileSync('drizzle/0008_admin_push.sql','utf8'))
 const env={STORE_OWNER:'test@example.invalid',SETUP_TOKEN:'x'.repeat(40),AUTH_PEPPER:'y'.repeat(64),ASSETS:{fetch(req){let p=new URL(req.url).pathname;const f='dist/assets'+p;return fs.existsSync(f)?new Response(fs.readFileSync(f),{headers:{'content-type':'image/webp'}}):new Response(null,{status:404})}},DB:{prepare(s){
 const st=sql.prepare(s);let params=[]
 return {bind(...x){params=x;return this},all(){return {results:st.all(...params)}},first(){return st.get(...params)},run(){return {meta:st.run(...params)}}}
@@ -275,8 +276,9 @@ const formNonce=retryHTML.match(/name="csrf" value="([a-f0-9]{64})"/)[1]
 const proofCookie=badActivation.headers.get('set-cookie').split(';')[0]
 const safariPost=(origin,csrf,cookie)=>worker.fetch(new Request('https://test.invalid/activate',{method:'POST',headers:{origin,'cookie':cookie,'content-type':'application/x-www-form-urlencoded','CF-Connecting-IP':'127.0.0.2'},body:new URLSearchParams({token:oneTime,password:pwd,csrf})}),env)
 assert.equal((await safariPost('https://foreign.invalid',formNonce,proofCookie)).status,403)
-assert.equal((await safariPost('null','wrong',proofCookie)).status,403)
-const activated=await safariPost('null',formNonce,proofCookie)
+assert.equal((await worker.fetch(new Request('https://test.invalid/activate',{method:'POST',headers:{origin:'null',cookie:proofCookie},body:new URLSearchParams({token:'0'.repeat(64),password:pwd,csrf:'wrong'})}),env)).status,403)
+assert.equal((await worker.fetch(new Request('https://test.invalid/activate',{method:'POST',headers:{origin:'null','sec-fetch-site':'cross-site'},body:new URLSearchParams({token:oneTime,password:pwd})}),env)).status,403)
+const activated=await safariPost('null','wrong',proofCookie)
 assert.equal(activated.status,303);assert.equal(activated.headers.get('location'),'/admin');assert.match(activated.headers.get('set-cookie'),/Secure; HttpOnly; SameSite=Lax/)
 assert.equal((await authPost('/activate',{token:oneTime,password:pwd},'127.0.0.2')).status,403)
 assert.equal((await authPost('/login',{email:'sister@example.invalid',password:pwd},'127.0.0.2')).status,303)
@@ -437,3 +439,38 @@ assert.equal((await catalog()).find(x=>x.id===toLink.id).barcode,'123456789012')
 assert.equal((await call('/api/catalog',undefined,false)).items.find(x=>x.id===toLink.id).barcode,undefined)
 assert.notDeepEqual(fs.readFileSync('dist/assets/foto/e097df52-be91-5c66-9bd3-5d836f569e01.webp'),Buffer.from(JSON.parse(fs.readFileSync('worker/photos/000.json'))['e097df52-be91-5c66-9bd3-5d836f569e01'].split(',')[1],'base64'))
 console.log('OK: verified manufacturer barcodes, secure linking, product photo override')
+
+assert.equal((await publicRequest('/admin-sw.js')).headers.get('service-worker-allowed'),'/')
+assert.equal((await (await publicRequest('/manifest.webmanifest?admin=1')).json()).start_url,'/admin')
+assert.equal((await worker.fetch(new Request('https://test.invalid/api/admin-push/key'),env)).status,403)
+const pushAuth=testSession('test')
+const pushHeaders={origin:'https://test.invalid',cookie:pushAuth,'content-type':'application/json'}
+const keyResponse=await worker.fetch(new Request('https://test.invalid/api/admin-push/key',{headers:pushHeaders}),env)
+assert.match((await keyResponse.json()).publicKey,/^[A-Za-z0-9_-]{87}$/)
+const keyPair=await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveBits'])
+const device={endpoint:'https://fcm.googleapis.com/fcm/send/test-device',keys:{p256dh:Buffer.from(await crypto.subtle.exportKey('raw',keyPair.publicKey)).toString('base64url'),auth:Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('base64url')}}
+const pushPost=(path,body,headers=pushHeaders,ctx)=>worker.fetch(new Request('https://test.invalid/api/'+path,{method:'POST',headers,body:JSON.stringify(body)}),env,ctx)
+assert.equal((await pushPost('admin-push/subscribe',{...device,endpoint:'https://fcm.googleapis.com.invalid/'})).status,400)
+assert.equal((await pushPost('admin-push/subscribe',device)).status,200)
+const pushFetch=globalThis.fetch
+let deliveries=0
+globalThis.fetch=async(url,options)=>{
+ assert.equal(url,device.endpoint)
+ assert.equal(options.headers['content-encoding'],'aes128gcm')
+ assert.match(options.headers.authorization,/^vapid /)
+ deliveries++
+ return new Response(null,{status:201})
+}
+try{
+ assert.equal((await pushPost('admin-push/test',{endpoint:device.endpoint})).status,200)
+ const tasks=[]
+ const ctx={waitUntil(task){tasks.push(task)}}
+ const visitorHeaders={...pushHeaders,cookie:'','x-visitor':crypto.randomUUID()+crypto.randomUUID()}
+ assert.equal((await pushPost('chat',{name:'Prueba privada',body:'Hola'},visitorHeaders,ctx)).status,200)
+ assert.equal((await pushPost('chat',{body:'Seguimiento'},visitorHeaders,ctx)).status,200)
+ assert.equal((await pushPost('shop/order',{...onlineOrder,id:crypto.randomUUID(),email:'prueba@example.invalid',name:'Prueba'},visitorHeaders,ctx)).status,201)
+ await Promise.all(tasks)
+ assert.equal(deliveries,4)
+ assert.equal((await pushPost('admin-push/unsubscribe',{endpoint:device.endpoint})).status,200)
+}finally{globalThis.fetch=pushFetch}
+console.log('OK: admin service worker, permission checks and Web Push transport on chat and checkout')

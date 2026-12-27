@@ -13,7 +13,7 @@ function shopProof(value){
  return {type:match[1],data:match[2]}
 }
 
-async function commerceRoute(request,env,url,staff){
+async function commerceRoute(request,env,url,staff,ctx){
  const path=url.pathname.slice('/api/shop/'.length),db=env.DB
  if(request.method==='GET'&&path==='config')return json({zelle:(await db.prepare("SELECT value FROM shop_settings WHERE key='zelle'").first())?.value??env.STORE_ZELLE??''})
  if(request.method==='GET'&&path==='review'){
@@ -97,5 +97,6 @@ async function commerceRoute(request,env,url,staff){
  if(total!==a.total)return fail('Cambió el precio. Actualiza la bolsa y vuelve a intentar.',409)
  const result=await db.prepare('INSERT OR IGNORE INTO shop_orders VALUES(?,?,?,?,?,?,\'pending\',?,?,?,?,NULL,NULL)').bind(a.id,new Date().toISOString(),email,name,customer?.email||null,a.method,total,JSON.stringify(lines),proof?.data||null,proof?.type||null).run()
  if(!result.meta.changes)return fail('Este pedido ya fue enviado. Conserva su referencia '+a.id.slice(0,8).toUpperCase()+'.',409)
+ queueAdminPush(ctx,env,'order')
  return json({id:a.id,total,status:'pending'},201)
 }

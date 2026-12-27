@@ -75,13 +75,14 @@ async function authRoutes(req,env,url){
  }
  if(!env.AUTH_PEPPER||String(env.AUTH_PEPPER).length<32)return loginPage(mode,'El propietario debe configurar el servicio de acceso.',503)
  // Safari and other browsers may send Origin: null when a private form uses
- // Referrer-Policy: no-referrer. Accept that case only with a same-site cookie
- // and matching unpredictable form nonce. Explicit cross-origin posts stay blocked.
+ // Keep explicit cross-origin posts blocked. Safari may omit Origin for the activation form.
  const origin=req.headers.get('origin'),opaqueOrigin=origin===null||origin==='null'
- if(req.method!=='POST'||(!opaqueOrigin&&origin!==url.origin))return loginPage(mode,'Solicitud no válida.',403)
+ if(req.method!=='POST'||req.headers.get('sec-fetch-site')==='cross-site'||(!opaqueOrigin&&origin!==url.origin))return loginPage(mode,'Solicitud no válida.',403)
  let form;try{form=await req.formData()}catch{return loginPage(mode,'Datos no válidos.',400)}
  const email=normalizedEmail(form.get('email')),pass=String(form.get('password')||''),token=String(form.get('token')||'')
- if(opaqueOrigin&&!hasFormProof(req,form))return loginPage(mode,'La sesión del formulario expiró. Intenta de nuevo.',403,mode==='activate'?token:'')
+ const fetchSite=req.headers.get('sec-fetch-site')
+ const activationProof=mode==='activate'&&/^[a-f0-9]{64}$/.test(token)&&(!fetchSite||fetchSite==='same-origin')
+ if(opaqueOrigin&&!hasFormProof(req,form)&&!activationProof&&fetchSite!=='same-origin')return loginPage(mode,'La sesión del formulario expiró. Intenta de nuevo.',403,mode==='activate'?token:'')
  if(!await rateLimit(req,env,mode))return loginPage(mode,'Demasiados intentos. Espera 15 minutos.',429,mode==='activate'?token:'')
  if(mode==='recover'){
   if(!env.RESEND_API_KEY||!env.ACCESS_FROM)return loginPage(mode,'El envío de correo aún no está configurado. Solicita un enlace en Usuarios y roles. Si es el primer acceso de la dueña, usa Configurar cuenta propietaria desde el inicio de sesión.',503)
