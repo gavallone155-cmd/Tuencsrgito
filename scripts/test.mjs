@@ -194,7 +194,7 @@ await visit('employee','encargos',{...orderInput,id:encargo.id,rev:1,status:'ord
 assert.equal((await visit('sister','encargos'))[0].cost_cents,4000)
 await visit('cash','account-payment',{...deposit,key:crypto.randomUUID(),amount:1},403)
 const creditItem=(await visit('cash','catalog')).items[2]
-const credit={id:crypto.randomUUID(),method:'Crédito',lines:[{id:creditItem.id,q:1,rev:creditItem.rev}],customer:{name:'Cliente crédito',document:'V-FAKE',phone:'555-0100'},credit:{due:day,initial:5,method:'Efectivo USD'}}
+const credit={id:crypto.randomUUID(),method:'Crédito',lines:[{id:creditItem.id,q:1,rev:creditItem.rev}],customer:{name:'Cliente crédito',document:'V-FAKE'},credit:{due:day,initial:5,method:'Efectivo USD'}}
 await visit('cash','sale',{...credit,customer:{name:'Solo nombre'}},400)
 await visit('cash','sale',credit)
 const creditReceipt=await visit('cash','receipt?id='+credit.id)
@@ -212,6 +212,33 @@ await visit('employee','account-payment',{kind:'sale',id:credit.id,amount:1,meth
 assert.equal((await visit('cash','receipt?id='+credit.id)).credit_paid,600)
 assert.equal((await visit('employee','account-payments?kind=sale&id='+credit.id)).length,2)
 console.log('OK: order workflow, private costs, idempotent deposits, no overpayment, credit sale and balance, cash excludes uncollected credit')
+
+const networkFetch=globalThis.fetch
+try{
+ const date=new Date(Date.now()-4*3600000).toISOString().slice(0,10)
+ let consulted=0
+ globalThis.fetch=async url=>{
+  consulted++
+  if(String(url).startsWith('https://ve.dolarapi.com/'))return Response.json({moneda:'USD',fuente:'oficial',promedio:80.1234,fechaActualizacion:date+'T00:00:00-04:00'})
+  throw new Error('Unexpected BCV test request: '+url)
+ }
+ const quote=await visit('cash','bcv')
+ assert.deepEqual(quote,{rate:80.1234,date,source:'DolarAPI'})
+ assert.equal(consulted,1)
+ assert.equal((await worker.fetch(new Request('https://test.invalid/api/bcv'),env)).status,403)
+ const item=(await visit('cash','catalog')).items.find(x=>x.stock!==0)
+ const anonymous={id:crypto.randomUUID(),method:'Pago móvil',lines:[{id:item.id,q:1,rev:item.rev}],payment:{currency:'VES',rate:quote.rate,rateSource:'bcv',rateDate:date}}
+ await visit('cash','sale',{...anonymous,payment:{...anonymous.payment,rate:81}},409)
+ await visit('cash','sale',anonymous)
+ const receipt=await visit('cash','receipt?id='+anonymous.id)
+ assert.equal(receipt.customer,null)
+ assert.equal(receipt.payment.rateSource,'bcv')
+ assert.equal(receipt.payment.rateDate,date)
+ assert.equal(receipt.payment.rateProvider,'DolarAPI')
+ assert.equal(receipt.payment.amount,Math.round(receipt.total*100*quote.rate)/100)
+ assert.equal(consulted,1)
+}finally{globalThis.fetch=networkFetch}
+console.log('OK: BCV cache and rate snapshot, mismatch rejected, no customer or phone required for payment')
 
 const noTrust=await worker.fetch(new Request('https://test.invalid/admin',{headers:{'oai-authenticated-user-id':'attacker','oai-authenticated-user-email':'test@example.invalid'}}),env)
 assert.equal(noTrust.status,302)
@@ -256,12 +283,14 @@ assert.equal((await worker.fetch(new Request('https://test.invalid/logout',{head
 assert.equal((await worker.fetch(new Request('https://test.invalid/admin',{headers:{cookie}}),env)).status,302)
 console.log('OK: independent account setup, hashed credentials, secure session, invitations, one-time activation, logout, forged identity headers rejected')
 
-const publicRequest=(path,host='tuencargito.com',method='GET')=>worker.fetch(new Request('https://'+host+path,{method}),env)
+const publicRequest=(path,host='www.tuencargito.com',method='GET')=>worker.fetch(new Request('https://'+host+path,{method}),env)
 const homeSEO=await publicRequest('/')
 assert.equal(homeSEO.status,200)
 assert.equal(homeSEO.headers.get('x-robots-tag'),null)
 const homeText=await homeSEO.text()
-assert.match(homeText,/rel="canonical" href="https:\/\/tuencargito.com\/"/)
+assert.match(homeText,/rel="canonical" href="https:\/\/www.tuencargito.com\/"/)
+assert.match(homeText,/property="og:image" content="https:\/\/www\.tuencargito\.com\/app-icon-512\.png\?v=2"/)
+assert.match(homeText,/rel="apple-touch-icon" sizes="180x180" href="\/app-icon-180\.png\?v=2"/)
 assert.match(homeText,/"@type":"Store"/)
 assert.match(homeText,/"addressLocality":"Valera"/)
 assert.match(homeText,/href="\/catalogo"/)
@@ -270,7 +299,7 @@ const map=await publicRequest('/sitemap.xml')
 assert.equal(map.status,200)
 const mapText=await map.text()
 assert.match(mapText,/<urlset/)
-assert.match(mapText,/<loc>https:\/\/tuencargito.com\/catalogo<\/loc>/)
+assert.match(mapText,/<loc>https:\/\/www.tuencargito.com\/catalogo<\/loc>/)
 assert.ok((mapText.match(/<loc>/g)||[]).length>=800)
 assert.doesNotMatch(mapText,/\/admin|\/api\//)
 const sample=(await catalog()).find(p=>p.stock!==0&&p.brand)
@@ -285,19 +314,22 @@ assert.doesNotMatch(productText,/"cost":|"margin":|"rev":/)
 assert.equal((await publicRequest('/producto/nonexistent')).status,404)
 assert.equal((await publicRequest('/catalogo')).status,200)
 assert.equal((await publicRequest('/robots.txt')).status,200)
-assert.match(await (await publicRequest('/robots.txt')).text(),/Sitemap: https:\/\/tuencargito.com\/sitemap.xml/)
+assert.match(await (await publicRequest('/robots.txt')).text(),/Sitemap: https:\/\/www.tuencargito.com\/sitemap.xml/)
 assert.equal((await publicRequest('/','preview.workers.dev')).headers.get('x-robots-tag'),'noindex, nofollow')
 assert.equal((await publicRequest('/admin')).headers.get('x-robots-tag'),'noindex, nofollow')
 assert.equal((await publicRequest('/api/catalog')).headers.get('x-robots-tag'),'noindex, nofollow')
-assert.equal((await publicRequest('/','tuencargito.com','HEAD')).status,200)
+assert.equal((await publicRequest('/','www.tuencargito.com','HEAD')).status,200)
 console.log('OK: public SEO metadata, local business data, sitemap, product pages, index controls and private-route protection')
 
 const www=await publicRequest('/catalogo?origen=google','www.tuencargito.com')
 assert.equal(www.status,200)
-assert.equal(www.headers.get('x-robots-tag'),'noindex, nofollow')
+assert.equal(www.headers.get('x-robots-tag'),null)
+const apex=await publicRequest('/catalogo?origen=google','tuencargito.com')
+assert.equal(apex.status,308)
+assert.equal(apex.headers.get('location'),'https://www.tuencargito.com/catalogo?origen=google')
 const http=await worker.fetch(new Request('http://tuencargito.com/admin'),env)
 assert.equal(http.status,308)
-assert.equal(http.headers.get('location'),'https://tuencargito.com/admin')
+assert.equal(http.headers.get('location'),'https://www.tuencargito.com/admin')
 for(const file of ['wrangler.jsonc','wrangler.template.json']){
  const config=JSON.parse(fs.readFileSync(file,'utf8'))
  assert.deepEqual(config.routes,[{pattern:'tuencargito.com',custom_domain:true},{pattern:'www.tuencargito.com',custom_domain:true}])

@@ -84,8 +84,9 @@ async function generateReport(question,room,db,rows,now){
 const storeHandler={async fetch(request,env){
  const url=new URL(request.url), path=url.pathname, db=env.DB
  if(['GET','HEAD'].includes(request.method)){
-  if(path==='/manifest.webmanifest')return new Response(JSON.stringify({id:'/',name:'Tu Encarguito',short_name:'Tu Encarguito',description:'Tu Encarguito USA · Valera',lang:'es-VE',start_url:'/',scope:'/',display:'standalone',background_color:'#f3f5f8',theme_color:'#f3f5f8',icons:[192,512].map(n=>({src:'/app-icon-'+n+'.png',sizes:n+'x'+n,type:'image/png',purpose:'any'}))}),{headers:{'content-type':'application/manifest+json;charset=utf-8','cache-control':'public,max-age=300'}})
-  if(/^\/app-icon-(180|192|512)\.png$/.test(path))return env.ASSETS.fetch(new Request(url,{method:'GET'}))
+  if(path==='/manifest.webmanifest')return new Response(JSON.stringify({id:'/',name:'Tu Encarguito',short_name:'Tu Encarguito',description:'Tu Encarguito USA · Valera',lang:'es-VE',start_url:'/',scope:'/',display:'standalone',background_color:'#f3f5f8',theme_color:'#f3f5f8',icons:[192,512].map(n=>({src:'/app-icon-'+n+'.png?v=2',sizes:n+'x'+n,type:'image/png',purpose:'any'}))}),{headers:{'content-type':'application/manifest+json;charset=utf-8','cache-control':'public,max-age=300'}})
+  if(path==='/apple-touch-icon.png')return env.ASSETS.fetch(new Request(new URL('/app-icon-180.png',url),{method:request.method}))
+  if(/^\/app-icon-(180|192|512)\.png$/.test(path))return env.ASSETS.fetch(new Request(url,{method:request.method}))
  }
  const seo=await seoRoute(request,env,url);if(seo)return seo
  const handled=await authRoutes(request,env,url);if(handled)return handled
@@ -120,6 +121,11 @@ const storeHandler={async fetch(request,env){
    const kind=url.searchParams.get('kind'),id=url.searchParams.get('id')
    if(!['sale','encargo'].includes(kind)||!id)return fail()
    return json(await rows('SELECT id,amount,method,reference,created FROM account_payments WHERE kind=? AND target=? ORDER BY created DESC',kind,id))
+  }
+  if(path==='/api/bcv'){
+   if(!admin)return fail('Acceso restringido',403)
+   const quote=await bcvQuote()
+   return quote?json(quote):fail('No se pudo confirmar la tasa BCV.',503)
   }
   if(path==='/api/customers'&&admin){
    const q=(url.searchParams.get('q')||'').trim().slice(0,100)
@@ -176,6 +182,10 @@ const storeHandler={async fetch(request,env){
   if(path.startsWith('/foto/')){
    const key=path.slice(6)
    if(!/^[a-zA-Z0-9_.-]+$/.test(key))return fail('Imagen no encontrada',404)
+   if(url.searchParams.get('calidad')==='original'){
+    const original=await env.ASSETS.fetch(new Request(new URL('/foto-original/'+key+'.webp',url)))
+    if(original.ok)return original
+   }
    return env.ASSETS.fetch(new Request(new URL('/foto/'+key+'.webp',url),{method:'GET'}))
   }
   if(path==='/admin'&&!email)return Response.redirect(new URL('/login',url),302)
@@ -328,7 +338,7 @@ const storeHandler={async fetch(request,env){
   const credit=a.method==='Crédito'
   let creditDue=null,initial=0,initialMethod=''
   if(credit){
-   if(!customer?.name||!(customer.document||customer.phone)||!validDay(a.credit?.due))return fail('Selecciona un cliente identificado y el vencimiento del crédito.')
+   if(!customer?.name||!(customer.document||customer.id)||!validDay(a.credit?.due))return fail('Selecciona un cliente guardado o indica su nombre, cédula o RIF y el vencimiento.')
    creditDue=a.credit.due;initial=a.credit.initial??0;initialMethod=a.credit.method||''
    if(!Number.isFinite(initial)||initial<0||Math.round(initial*100)>total||Math.abs(initial*100-Math.round(initial*100))>.001||initial>0&&!paymentMethods.includes(initialMethod))return fail('Verifica el abono inicial.')
   }
@@ -336,11 +346,21 @@ const storeHandler={async fetch(request,env){
   const currency=p.currency==='VES'?'VES':'USD'
   if((currency==='VES'||rate!=null)&&(!Number.isFinite(rate)||rate<=0||rate>1e9))return fail('Indica una tasa de cambio válida.')
   if((['Pago móvil','Efectivo Bs'].includes(a.method)&&currency!=='VES'||['Zelle','Efectivo USD'].includes(a.method)&&currency!=='USD')&&a.payment)return fail('Selecciona bolívares para este método.')
+  let rateInfo={}
+  if(currency==='VES'){
+   rateInfo={rateSource:'manual'}
+   if(p.rateSource==='bcv'){
+    const quote=await bcvQuote()
+    if(!quote)return fail('No se pudo confirmar la tasa BCV. Actualiza la tasa o introdúcela manualmente.',503)
+    if(rate!==quote.rate||p.rateDate!==quote.date)return fail('La tasa BCV cambió. Actualízala y revisa el total antes de cobrar.',409)
+    rateInfo={rateSource:'bcv',rateDate:quote.date,rateProvider:quote.source}
+   }
+  }
   const due=currency==='VES'?Math.round(total*rate)/100:total/100
   const cash=a.method.startsWith('Efectivo')
   const received=p.received==null?due:Number(p.received)
   if(cash&&(!Number.isFinite(received)||received<due||received>1e12||Math.abs(received*100-Math.round(received*100))>.001))return fail('El efectivo recibido debe cubrir el total.')
-  const payment={currency,rate,reference,received:cash?received:null,change:cash?Math.round((received-due)*100)/100:null,amount:due}
+  const payment={currency,rate,...rateInfo,reference,received:cash?received:null,change:cash?Math.round((received-due)*100)/100:null,amount:due}
   if(customer&&!customer.id&&(customer.document||customer.phone)){
    const knownCustomer=await db.prepare("SELECT id FROM customers WHERE (document<>'' AND document=?) OR (phone<>'' AND phone=?) LIMIT 1").bind(customer.document,customer.phone).first()
    customer.id=knownCustomer?.id||crypto.randomUUID()
@@ -358,15 +378,16 @@ const storeHandler={async fetch(request,env){
 // Only public storefront pages and photos on the official domain may be indexed.
 export default {async fetch(request,env){
  const url=new URL(request.url),path=url.pathname
- // Canonical HTTPS hostname: Cloudflare manages certificates for both Custom Domains.
- if((url.hostname==='tuencargito.com'||url.hostname==='www.tuencargito.com')&&url.protocol!=='https:'){
-  url.hostname='tuencargito.com';url.protocol='https:';url.port=''
+ // Keep every public entry point on the same HTTPS origin.
+ if(url.hostname==='tuencargito.com'||(url.hostname===SEO_HOST&&url.protocol!=='https:')){
+  url.hostname=SEO_HOST;url.protocol='https:';url.port=''
   return new Response(null,{status:308,headers:{Location:url.href,'cache-control':'public,max-age=3600'}})
  }
  const publicPage=path==='/'||path==='/catalogo'||path==='/robots.txt'||path==='/sitemap.xml'||path.startsWith('/foto/')||path.startsWith('/producto/')
+ const shareImage=path==='/app-icon-512.png'
  const routed=request.method==='HEAD'&&publicPage?new Request(request.url,{method:'GET',headers:request.headers}):request
  const response=await storeHandler.fetch(routed,env)
  const headers=new Headers(response.headers)
- if(url.hostname!=='tuencargito.com'||!publicPage||response.status>=400)headers.set('X-Robots-Tag','noindex, nofollow')
+ if(url.hostname!==SEO_HOST||(!publicPage&&!shareImage)||response.status>=400)headers.set('X-Robots-Tag','noindex, nofollow')
  return new Response(request.method==='HEAD'?null:response.body,{status:response.status,statusText:response.statusText,headers})
 }}

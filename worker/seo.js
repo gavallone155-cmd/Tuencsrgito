@@ -1,5 +1,7 @@
 // Public-facing metadata and crawlable catalog. Never serialize entire inventory rows.
-const SEO_ORIGIN='https://tuencargito.com'
+const SEO_ORIGIN='https://www.tuencargito.com'
+const SEO_HOST=new URL(SEO_ORIGIN).hostname
+const SHARE_LOGO='/app-icon-512.png?v=2'
 const SEO_NAME='Tu Encarguito USA · Valera'
 const SEO_DESCRIPTION='Tu mejor opción en Valera, Trujillo, para hacer encargos de Estados Unidos desde Venezuela. Ropa, calzado, bolsos, belleza y marcas originales. Visítanos en el C.C. Lameda, local 10.'
 const seoId=id=>'/producto/'+encodeURIComponent(id)
@@ -8,13 +10,16 @@ const seoEscape=value=>encodeText(value??'')
 const seoImage=path=>typeof path==='string'&&/^\/foto\/[a-zA-Z0-9_.-]+$/.test(path)?path:'/foto/logo'
 const seoStore={"@context":"https://schema.org","@type":"Store","@id":SEO_ORIGIN+"/#tienda",name:SEO_NAME,url:SEO_ORIGIN+"/",description:SEO_DESCRIPTION,logo:SEO_ORIGIN+"/foto/logo",image:SEO_ORIGIN+"/foto/hero",telephone:"+584125102502",address:{"@type":"PostalAddress",streetAddress:"C.C. Lameda, local 10",addressLocality:"Valera",addressRegion:"Trujillo",addressCountry:"VE"}}
 const seoWebSite={"@context":"https://schema.org","@type":"WebSite","@id":SEO_ORIGIN+"/#web",name:"Tu Encarguito USA",url:SEO_ORIGIN+"/",inLanguage:"es-VE",publisher:{"@id":SEO_ORIGIN+"/#tienda"}}
-const seoMeta=(title,description,path,image='/foto/hero',type='website')=>{
+const seoMeta=(title,description,path,image=SHARE_LOGO,type='website')=>{
  const u=SEO_ORIGIN+path
- return `<title>${seoEscape(title)}</title><meta name="description" content="${seoEscape(description)}"><link rel="canonical" href="${seoEscape(u)}"><meta property="og:site_name" content="Tu Encarguito USA"><meta property="og:locale" content="es_VE"><meta property="og:type" content="${type}"><meta property="og:title" content="${seoEscape(title)}"><meta property="og:description" content="${seoEscape(description)}"><meta property="og:url" content="${seoEscape(u)}"><meta property="og:image" content="${seoEscape(SEO_ORIGIN+image)}"><meta name="twitter:card" content="summary_large_image">`
+ const imageUrl=seoEscape(SEO_ORIGIN+image)
+ const imageAlt=seoEscape(image===SHARE_LOGO?'Logo de Tu Encarguito USA':title)
+ const imageDetails=image===SHARE_LOGO?'<meta property="og:image:type" content="image/png"><meta property="og:image:width" content="512"><meta property="og:image:height" content="512">':''
+ return `<title>${seoEscape(title)}</title><meta name="description" content="${seoEscape(description)}"><link rel="canonical" href="${seoEscape(u)}"><meta property="og:site_name" content="Tu Encarguito USA"><meta property="og:locale" content="es_VE"><meta property="og:type" content="${type}"><meta property="og:title" content="${seoEscape(title)}"><meta property="og:description" content="${seoEscape(description)}"><meta property="og:url" content="${seoEscape(u)}"><meta property="og:image" content="${imageUrl}"><meta property="og:image:alt" content="${imageAlt}">${imageDetails}<meta name="twitter:card" content="${image===SHARE_LOGO?'summary':'summary_large_image'}"><meta name="twitter:image" content="${imageUrl}">`
 }
 const seoLD=data=>`<script type="application/ld+json">${seoJson(data)}</script>`
 const seoHomeMeta=()=>seoMeta('Tu Encarguito USA | Encargos de Estados Unidos en Valera, Trujillo',SEO_DESCRIPTION,'/')+seoLD([seoStore,seoWebSite])
-const seoPage=(title,description,path,content,schema,image,type)=>`<!doctype html><html lang="es-VE"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/foto/logo"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" sizes="180x180" href="/app-icon-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Tu Encarguito"><meta name="theme-color" content="#f3f5f8">${seoMeta(title,description,path,image,type)}${seoLD(schema)}<style>
+const seoPage=(title,description,path,content,schema,image,type)=>`<!doctype html><html lang="es-VE"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/foto/logo"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" sizes="180x180" href="/app-icon-180.png?v=2"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Tu Encarguito"><meta name="theme-color" content="#f3f5f8">${seoMeta(title,description,path,image,type)}${seoLD(schema)}<style>
 *{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#09234b;font:16px/1.55 Arial,sans-serif}a{color:#173d76}header{background:white;border-bottom:1px solid #dce3ec;padding:14px 0}header a{display:inline-flex;align-items:center;gap:12px;text-decoration:none;font-weight:bold}header img{width:52px;height:52px;object-fit:contain}.wrap{max-width:1100px;width:92%;margin:auto}main{padding:32px 0 55px}h1{font-size:clamp(26px,4vw,42px);line-height:1.15}h2{margin-top:36px}.card{padding:24px;background:#fff;border:1px solid #dce3ec;border-radius:16px}.product{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:30px}.product img{width:100%;max-height:560px;object-fit:contain;border-radius:12px}.price{font-size:28px;font-weight:bold}.btn{display:inline-block;background:#0c3369;color:white;text-decoration:none;padding:13px 22px;border-radius:9px;font-weight:bold}.btn.secondary{background:#e8eef7;color:#0c3369}.actions{display:flex;gap:12px;flex-wrap:wrap}.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:9px 20px;padding-left:22px}.anchors{display:flex;flex-wrap:wrap;gap:12px}.breadcrumb{font-size:14px;margin-bottom:18px}footer{background:white;padding:25px 0;border-top:1px solid #dce3ec}@media(max-width:650px){.product{grid-template-columns:1fr}.card{padding:16px}}
 </style></head><body><header><div class="wrap"><a href="/"><img src="/foto/logo" alt="Tu Encarguito USA">Tu Encarguito USA · Valera</a></div></header><main class="wrap">${content}</main><footer><div class="wrap"><b>Tu Encarguito USA</b><br>C.C. Lameda, local 10 · Valera, Trujillo, Venezuela<br><a href="https://wa.me/584125102502">WhatsApp: +58 412 510 2502</a> · <a href="/">Tienda en línea</a></div></footer></body></html>`
 const seoHTML=html=>new Response(html,{headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-cache','x-content-type-options':'nosniff','referrer-policy':'no-referrer','content-security-policy':"default-src 'self'; script-src 'none'; style-src 'unsafe-inline'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"}})
@@ -29,7 +34,7 @@ function seoCatalog(items){
  return seoHTML(seoPage('Catálogo de ropa, calzado y marcas | Tu Encarguito USA',SEO_DESCRIPTION,'/catalogo',content,{"@context":"https://schema.org","@type":"CollectionPage",name:"Catálogo Tu Encarguito USA",url:SEO_ORIGIN+"/catalogo",isPartOf:{"@id":SEO_ORIGIN+"/#web"}}))
 }
 function seoProduct(p){
- const path=seoId(p.id),image=seoImage(p.img),price=(p.promo??p.p).toFixed(2),brand=typeof p.brand==='string'?p.brand.trim():''
+ const path=seoId(p.id),image=seoImage(p.img)+'?calidad=original',price=(p.promo??p.p).toFixed(2),brand=typeof p.brand==='string'?p.brand.trim():''
  const title=p.n+' | Tu Encarguito USA, Valera'
  const description=p.n+' · '+(p.c||'Productos')+' en Tu Encarguito USA, Valera, Trujillo. Consulta disponibilidad, precio y encargos de Estados Unidos por WhatsApp.'
  const schema={"@context":"https://schema.org","@type":"Product",name:p.n,url:SEO_ORIGIN+path,image:SEO_ORIGIN+image,description,sku:p.id,category:p.c,offers:{"@type":"Offer",priceCurrency:"USD",price,url:SEO_ORIGIN+path,seller:{"@id":SEO_ORIGIN+"/#tienda"}}}
@@ -42,7 +47,7 @@ function seoProduct(p){
 async function seoRoute(request,env,url){
  if(!['GET','HEAD'].includes(request.method))return null
  const path=url.pathname
- const canonical=url.hostname==='tuencargito.com'
+ const canonical=url.hostname===SEO_HOST
  if(path==='/robots.txt')return new Response('User-agent: *\nAllow: /\n'+(canonical?'Sitemap: '+SEO_ORIGIN+'/sitemap.xml\n':''),{headers:{'content-type':'text/plain;charset=utf-8','cache-control':'public,max-age=300'}})
  if(path==='/sitemap.xml'||path==='/catalogo'||path.startsWith('/producto/')){
   const items=await seoPublicProducts(env.DB)
