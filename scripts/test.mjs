@@ -62,6 +62,16 @@ console.log('OK: 803 products, 9 categories, 61 extra photos, admin-only sales a
 const landing=await call('/',undefined,false)
 assert.equal((landing.match(/<img fetchpriority="high"/g)||[]).length,8)
 assert.ok(landing.includes('/foto/hero?v=4'))
+assert.ok(landing.includes('rel="apple-touch-icon"'))
+assert.ok(landing.includes('name="apple-mobile-web-app-title" content="Tu Encarguito"'))
+const manifest=await worker.fetch(new Request('https://test.invalid/manifest.webmanifest'),env)
+assert.equal(manifest.status,200)
+const manifestData=await manifest.json()
+assert.equal(manifestData.name,'Tu Encarguito');assert.equal(manifestData.display,'standalone')
+for(const n of [180,192,512]){
+ const icon=await worker.fetch(new Request('https://test.invalid/app-icon-'+n+'.png'),env)
+ assert.equal(icon.status,200);const png=Buffer.from(await icon.arrayBuffer());assert.equal(png.readUInt32BE(16),n);assert.equal(png.readUInt32BE(20),n)
+}
 new Function(landing.split('<script>')[1].split('</script>')[0])
 console.log('OK: first 8 products rendered in HTML before JS')
 env.STORE_ADMIN='sister@example.invalid'

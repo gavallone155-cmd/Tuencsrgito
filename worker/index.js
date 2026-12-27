@@ -83,6 +83,10 @@ async function generateReport(question,room,db,rows,now){
 }
 const storeHandler={async fetch(request,env){
  const url=new URL(request.url), path=url.pathname, db=env.DB
+ if(['GET','HEAD'].includes(request.method)){
+  if(path==='/manifest.webmanifest')return new Response(JSON.stringify({id:'/',name:'Tu Encarguito',short_name:'Tu Encarguito',description:'Tu Encarguito USA · Valera',lang:'es-VE',start_url:'/',scope:'/',display:'standalone',background_color:'#f3f5f8',theme_color:'#f3f5f8',icons:[192,512].map(n=>({src:'/app-icon-'+n+'.png',sizes:n+'x'+n,type:'image/png',purpose:'any'}))}),{headers:{'content-type':'application/manifest+json;charset=utf-8','cache-control':'public,max-age=300'}})
+  if(/^\/app-icon-(180|192|512)\.png$/.test(path))return env.ASSETS.fetch(new Request(url,{method:'GET'}))
+ }
  const seo=await seoRoute(request,env,url);if(seo)return seo
  const handled=await authRoutes(request,env,url);if(handled)return handled
  const email=await getIdentity(request,env)
