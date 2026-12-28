@@ -98,7 +98,7 @@ const storeHandler={async fetch(request,env,ctx){
  if(['GET','HEAD'].includes(request.method)){
   if(path==='/admin-sw.js')return new Response((await env.ASSETS.fetch(request)).body,{headers:{'content-type':'text/javascript; charset=utf-8','cache-control':'no-cache','service-worker-allowed':'/'}})
   if(/^\/media\/(solo4|runfalcon)\.mp4$/.test(path))return env.ASSETS.fetch(request)
-  if(path==='/manifest.webmanifest')return new Response(JSON.stringify({id:url.searchParams.has('admin')?'/admin':'/',name:url.searchParams.has('admin')?'Tu Encarguito Admin':'Tu Encarguito',short_name:'Tu Encarguito',description:'Tu Encarguito USA · Valera',lang:'es-VE',start_url:url.searchParams.has('admin')?'/admin':'/',scope:'/',display:'standalone',background_color:'#f3f5f8',theme_color:'#f3f5f8',icons:[192,512].map(n=>({src:'/app-icon-'+n+'.png?v=2',sizes:n+'x'+n,type:'image/png',purpose:'any'}))}),{headers:{'content-type':'application/manifest+json;charset=utf-8','cache-control':'public,max-age=300'}})
+  if(path==='/manifest.webmanifest')return new Response(JSON.stringify({id:url.searchParams.has('admin')?'/admin':'/',name:url.searchParams.has('admin')?'Tu Encarguito Admin':'Tu Encarguito',short_name:url.searchParams.has('admin')?'Tu Encarguito Admin':'Tu Encarguito',description:'Tu Encarguito USA · Valera',lang:'es-VE',start_url:url.searchParams.has('admin')?'/admin':'/',scope:'/',display:'standalone',background_color:'#f3f5f8',theme_color:'#f3f5f8',icons:[192,512].map(n=>({src:'/app-icon-'+n+'.png?v=2',sizes:n+'x'+n,type:'image/png',purpose:'any'}))}),{headers:{'content-type':'application/manifest+json;charset=utf-8','cache-control':'public,max-age=300'}})
   if(path==='/apple-touch-icon.png')return env.ASSETS.fetch(new Request(new URL('/app-icon-180.png',url),{method:request.method}))
   if(/^\/app-icon-(180|192|512)\.png$/.test(path))return env.ASSETS.fetch(new Request(url,{method:request.method}))
  }
@@ -109,6 +109,7 @@ const storeHandler={async fetch(request,env,ctx){
  const owner=!!email&&owners.includes(email)
  const role=owner?'owner':email&&!path.startsWith('/foto/')?(await db.prepare('SELECT role FROM staff WHERE email=?').bind(email).first())?.role||'':''
  const admin=['owner','manager','cashier'].includes(role),support=owner||role==='manager'
+ if(path.startsWith('/api/operations/'))return storeOperations(request,env,url,{role,email,owner},ctx)
  if(path.startsWith('/api/admin-push/'))return adminPushRoute(request,env,url,role,email)
  if(path.startsWith('/api/shop/'))return commerceRoute(request,env,url,{owner,email},ctx)
  const visitor=request.headers.get('x-visitor')||''
@@ -168,7 +169,7 @@ const storeHandler={async fetch(request,env,ctx){
   }
   if(path==='/api/receipt'&&admin){
    const id=url.searchParams.get('id')||''
-   const row=await db.prepare('SELECT s.id,s.created,s.items,s.total,s.method,s.customer_json,s.payment_json,s.subtotal,s.discount,s.credit_due,r.number,s.seller FROM sales s LEFT JOIN receipts r ON r.sale_id=s.id WHERE s.id=?').bind(id).first()
+   const row=await db.prepare('SELECT s.id,s.created,s.items,s.total,s.method,s.customer_json,s.payment_json,s.subtotal,s.discount,s.credit_due,s.correction_rev,r.number,s.seller FROM sales s LEFT JOIN receipts r ON r.sale_id=s.id WHERE s.id=?').bind(id).first()
    if(!row||role==='cashier'&&row.seller!==email)return fail('Comprobante no disponible.',404)
    const paid=row.method==='Crédito'?(await db.prepare("SELECT coalesce(sum(amount),0) AS paid FROM account_payments WHERE kind='sale' AND target=?").bind(id).first()).paid:null
    return json({...row,credit_paid:paid,customer:row.customer_json?JSON.parse(row.customer_json):null,payment:row.payment_json?JSON.parse(row.payment_json):null,customer_json:undefined,payment_json:undefined,seller:undefined})

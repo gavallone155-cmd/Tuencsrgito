@@ -228,11 +228,11 @@ body:not(.dash) .search{min-width:0;border-radius:24px}
 #imageZoom[aria-pressed=true] #mainphoto{width:100%;max-width:100%;height:auto;max-height:none;aspect-ratio:auto;object-fit:contain}
 
 .category-shelf{margin:22px 0}.shelf-title{display:flex;align-items:center;justify-content:space-between;gap:8px}.shelf-title h2{font-size:1.35rem}.shelf-title>div{display:flex;align-items:center;gap:6px}.shelf-arrow{border:1px solid var(--line);border-radius:100%;width:32px;height:32px;background:white;color:var(--blue);font-size:22px}.shelf-track{display:grid;grid-auto-flow:column;grid-auto-columns:clamp(145px,36vw,214px);gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:5px 0 14px}.shelf-track>.tile{scroll-snap-align:start;min-width:0}.shelf-track .tile .picture{height:auto;aspect-ratio:1}.shelf-track .tile .info{padding:10px 12px 14px}.shelf-track .tile .item{display:block;width:100%}.shelf-track .tile .item b{min-height:2.45em}.shelf-track .tile .mobileadd .add{background:#103f69;color:#fff}.dash #sidebar{background:var(--blue)}.dash .dashcta,.dash .navbtn.selected{background:#184777;color:white}.web-order{padding:14px 0;border-bottom:1px solid var(--line)}.web-order:last-child{border-bottom:0}.scan-fields input{flex:1;min-width:140px}#scanVideo{width:100%;max-height:280px;border-radius:12px}
-.push-controls{display:grid;gap:6px;padding:10px 8px}.push-controls button{min-height:40px;border-radius:10px;background:#edf7ff;color:#10375e;font-weight:700}.push-controls small{color:#e1effb;line-height:1.3}</style>
+.push-controls{display:grid;gap:6px;padding:10px 8px}.push-controls button{min-height:40px;border-radius:10px;background:#edf7ff;color:#10375e;font-weight:700}.push-controls small{color:#e1effb;line-height:1.3}#dashhead .push-controls{display:flex;flex-wrap:wrap;align-items:center;background:#e8f3fb;border-radius:12px}#dashhead .push-controls small{color:var(--blue)}#dashhead .push-controls button{padding:0 12px;color:white;background:#123660}#dashhead .push-controls [hidden]{display:none}.creator-credit{text-align:center;color:#526978;font-size:.88rem;padding:12px}@media(max-width:700px){#dashhead{flex-wrap:wrap}#dashhead .push-controls{flex:1 1 100%}}</style>
 <div class="bar"><span data-icon="pin"></span>Valera · Retira en el C.C. Lameda, local 10</div>
 <header class="wrap"><a class="logo" href="/"><i></i><div>Tu Encarguito</div></a>
 <label class="search"><span data-icon="search"></span><input id="q" type="search" placeholder="Busca productos, marcas o tallas" aria-label="Buscar productos"><button type="button" aria-label="Buscar" data-action="search" data-icon="search"></button></label>
-<div class="tools"><button id="favorites" class="icon" aria-label="Favoritos" data-action="favlist"><i data-icon="heart"></i><span>Favoritos</span></button><button class="icon" data-action="bag" aria-label="Abrir bolsa"><i data-icon="bag"></i><span id="bagtitle">Mi bolsa</span><b class="count" id="count">0</b></button></div></header><div class="wrap" id="shopAccountLink" hidden><button class="text" data-action="shop-account">Mi cuenta</button></div>
+<div class="tools"><button id="favorites" class="icon" aria-label="Favoritos" data-action="favlist"><i data-icon="heart"></i><span>Favoritos</span></button><button class="icon" data-action="bag" aria-label="Abrir bolsa"><i data-icon="bag"></i><span id="bagtitle">Mi bolsa</span><b class="count" id="count">0</b></button></div></header><div class="wrap" id="shopAccountLink" hidden><button class="text" data-action="shop-account">Mi cuenta y billetera</button> <button class="text" data-action="customer-offers">Avisos de ofertas</button></div>
 <main class="wrap"><nav id="cats" aria-label="Categorías"></nav>
 <div id="newYear" hidden><b>¡Feliz Año 2027!</b> Te desea Tu Encarguito</div>
 <section class="hero" id="hero"><video playsinline muted loop hidden preload="metadata" id="featuredClip" aria-hidden="true"></video><div class="city">USA · VALERA</div><h1>Tu estilo,<br><em>sin fronteras.</em></h1><a class="btn red" href="#shop">Ver colección</a><div class="slideControls"><button class="dot" aria-label="Banner 1" aria-pressed="true"></button><button class="dot" aria-label="Banner 2" aria-pressed="false"></button><button class="dot" aria-label="Banner 3" aria-pressed="false"></button><button id="heroPause" aria-label="Pausar banners">Ⅱ</button></div></section>
@@ -241,7 +241,7 @@ body:not(.dash) .search{min-width:0;border-radius:24px}
 <details><summary>¿Cómo hago mi pedido?</summary><p>Agrega los artículos a tu bolsa y abre la consulta en WhatsApp. Envía el mensaje para que la tienda confirme talla, disponibilidad, precio final y forma de pago. La consulta no reserva productos ni genera cobros.</p></details>
 <details><summary>Retiros y envíos</summary><p>Retira tu compra en el C.C. Lameda, local 10, Valera, estado Trujillo. Para envíos, indica tu ciudad por WhatsApp y confirma cobertura, costo y tiempo de entrega antes de pagar.</p></details>
 <details><summary>Datos y privacidad</summary><p>Esta tienda guarda favoritos y bolsa en este navegador. Al continuar a WhatsApp se prepara un mensaje con tu selección y la opción de entrega. Las fotos del catálogo inicial se guardan con la tienda. Puedes borrar los datos locales desde tu navegador.</p></details></main>
-<section class="wrap" style="padding:30px 0 36px"><h2>Encargos de Estados Unidos en Valera, Trujillo</h2><p style="max-width:850px;margin:12px 0">Tu Encarguito USA es tu mejor opción para hacer encargos de Estados Unidos desde Venezuela. Encuentra ropa, calzado, bolsos, belleza y marcas originales como Adidas, Nike, Zara y Tommy Hilfiger. Visítanos en el C.C. Lameda, local 10, Valera, Trujillo, o consulta tu encargo con nosotros por WhatsApp.</p><a class="btn" href="/catalogo">Explorar el catálogo completo</a></section><footer class="foot"><div class="wrap row between"><div><h3>Tu Encarguito USA</h3><p>Valera, Trujillo · Venezuela</p></div><a href="https://wa.me/584125102502" target="_blank" rel="noopener">WhatsApp · +58 412 510 2502</a><a id="adminlink" href="/admin">Administración</a></div></footer>
+<section class="wrap" style="padding:30px 0 36px"><h2>Encargos de Estados Unidos en Valera, Trujillo</h2><p style="max-width:850px;margin:12px 0">Tu Encarguito USA es tu mejor opción para hacer encargos de Estados Unidos desde Venezuela. Encuentra ropa, calzado, bolsos, belleza y marcas originales como Adidas, Nike, Zara y Tommy Hilfiger. Visítanos en el C.C. Lameda, local 10, Valera, Trujillo, o consulta tu encargo con nosotros por WhatsApp.</p><a class="btn" href="/catalogo">Explorar el catálogo completo</a></section><footer class="foot"><div class="wrap row between"><div><h3>Tu Encarguito USA</h3><p>Valera, Trujillo · Venezuela</p></div><a href="https://wa.me/584125102502" target="_blank" rel="noopener">WhatsApp · +58 412 510 2502</a><a id="adminlink" href="/admin">Administración</a></div><p class="creator-credit">Creado por Gennaro Avallone</p></footer>
 <button id="contact" data-action="contact" hidden><svg viewBox="0 0 24 24"><path d="M5 17a9 9 0 1 1 4 3L3 22zM8 10h8m-8 4h5"/></svg>Habla con nosotros</button><dialog id="modal" aria-labelledby="mtitle"></dialog><button id="toast" class="status btn" data-action="bag" hidden></button>
 <script>
 const $=id=>document.getElementById(id),admin=location.pathname==='/admin',dlg=$('modal')
@@ -418,7 +418,7 @@ const deliveryText=()=>delivery?'Envío por coordinar':'Retiro en C.C. Lameda, l
 function whats(){
  let msg=['Hola, Tu Encarguito. ¿Me confirman disponibilidad y precios?',...entries().map(x=>x.q+' × '+x.n+' ('+x.id.slice(0,8)+') '+usd(price(x))+' c/u'),'Subtotal estimado '+usd(total()),deliveryText(),delivery?'¿Cuál sería el costo y tiempo de envío?':'¿Qué formas de pago aceptan?'].join('\n')
  $('wa').href='https://wa.me/584125102502?text='+encodeURIComponent(msg)
- $('hint').textContent=delivery?'Para coordinar envío, consulta el costo y plazo por WhatsApp.':'Compra desde la tienda y retira en Valera.'
+ $('hint').textContent=delivery?'Revisa la tarifa y aplica tu código al finalizar el pedido.':'Compra desde la tienda y retira en Valera.'
 }
 function showBag(){
  const items=entries()
@@ -456,10 +456,16 @@ document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-action]');if(!b)return
  let {action:a,id}=b.dataset
  try{
+ if(a==='share-admin')return shareAdmin()
+ if(a==='customer-offers')return customerOffers()
+ if(a==='task-done'){await api('operations/task-done',{id});return await tasksPage()}
+ if(a==='sale-correction')return await editSaleReceipt(id)
+ if(a==='wallet-add')return walletAdd(id)
+ if(a==='staff-access')return staffPassword()
  if(a==='shop-account')return await showCustomerAccount()
  if(a==='shop-register')return await showCustomerAccount('register')
  if(a==='shop-logout'){await api('shop/logout',{});return await showCustomerAccount()}
- if(a==='shop-checkout'){if(delivery){toast('Para envío, consulta por WhatsApp. La compra web está disponible para retiro.');return}return await shopCheckout()}
+ if(a==='shop-checkout')return await shopCheckout()
  if(a==='web-confirm'||a==='web-reject'){await api('shop/review',{id,status:a==='web-confirm'?'confirmed':'rejected'});return await onlineOrders()}
  if(a==='scan-pos')return scanPOS()
  if(a==='labels')return printLabels(id?[map[id]]:all.filter(x=>!cat||x.c===categories[cat]))
@@ -729,6 +735,7 @@ function buildDash(){
  ['Ventas y clientes',[['pos','Punto de venta','cash'],...(owner?[['sales','Ventas','cash'],['web-orders','Pedidos web','stock']]:[]),['customers','Clientes','people'],...(role!=='cashier'?[['orders','Pedidos por encargo','stock'],['accounts','Cuentas por cobrar','cash']]:[]),['cash','Caja','cash'],['billing','Facturación','cash']]],
  ['Productos y compras',[['stock','Inventario','stock']]],
  ...(owner?[['Finanzas y reportes',[['expenses','Gastos','cash'],['reports','Reportes y ganancias','home']]]]:[]),
+ ['Avisos y tareas',[['tasks','Tareas del equipo','people'],...(owner?[['offers','Enviar ofertas','chat'],['promotions','Promociones','stock'],['wallet','Billeteras','cash']]:[])]],
  ...(role!=='cashier'?[['Equipo',[['chat','Mensajes','chat'],...(owner?[['store-settings','Configuración de la tienda','stock'],['team','Usuarios y roles','people']]:[])]]]:[])
  ]
  side.innerHTML='<div class="mark"><img src="/foto/logo?v=4" alt=""><div>Tu Encarguito<small>'+roles[role]+'</small></div><button class="menu-close" aria-label="Cerrar menú">×</button></div><label class="menu-search"><input aria-label="Buscar módulo" placeholder="Buscar módulo"></label>'+groups.map(([title,items])=>'<details class="menugroup" open><summary>'+title+'</summary><div>'+items.map(([k,l,i])=>linkNav(k,l,i)).join('')+'</div></details>').join('')+'<div class="push"></div><a class="footlink" href="/">Ver tienda</a><a class="footlink" href="/logout">'+navIcon('logout')+' Cerrar sesión</a>'
@@ -737,23 +744,23 @@ function buildDash(){
  side.querySelector('.menu-search input').oninput=e=>{const q=norm(e.target.value);for(const group of side.querySelectorAll('.menugroup')){let any=false;for(const b of group.querySelectorAll('.navbtn')){b.hidden=!norm(b.textContent).includes(q);if(!b.hidden)any=true}group.hidden=!any;if(any&&q)group.open=true}}
 
  document.body.append(side)
- installAdminNotifications(side)
  main.insertAdjacentHTML('afterbegin','<button id="openMenu" aria-label="Abrir menú">☰ <span>Menú</span></button><div id="dashhead"><div><h1 id="dashTitle"></h1><p id="dashSub"></p><div id="dashLinks"><a href="/">Ver tienda</a><a href="/logout">Cerrar sesión</a></div></div><input id="dashMonth" type="month" aria-label="Mes de consulta" hidden></div><div id="dashcontent"></div>')
+ installAdminNotifications($('dashhead'))
  $('openMenu').onclick=()=>document.body.classList.toggle('menu-open')
  const month=$('dashMonth')
  month.value=monthValue=localDay().slice(0,7)
  month.onchange=()=>{if(month.value){monthValue=month.value;refreshFinance()}}
  const target=location.hash.slice(1)
- switchDash(target==='chat'&&role!=='cashier'?'chat':target==='web-orders'&&owner?'web-orders':owner?'home':role==='manager'?'stock':'pos')
+ switchDash(target==='tasks'?'tasks':target==='chat'&&role!=='cashier'?'chat':target==='web-orders'&&owner?'web-orders':owner?'home':role==='manager'?'stock':'pos')
 }
 function switchDash(k){
- if(!admin||(!owner&&['home','sales','team','expenses','reports','web-orders','store-settings'].includes(k))||(role==='cashier'&&['chat','orders','accounts'].includes(k)))return
+ if(!admin||(!owner&&['home','sales','team','expenses','reports','web-orders','store-settings','offers','promotions','wallet'].includes(k))||(role==='cashier'&&['chat','orders','accounts'].includes(k)))return
  document.body.classList.remove('menu-open')
  section=k
  const fin=['home','sales','expenses','reports'].includes(k)
  $('dashMonth').hidden=!fin
  $('sidebar').querySelectorAll('.navbtn').forEach(x=>{x.classList.toggle('selected',x.dataset.id===k);if(x.dataset.id===k)x.closest('details').open=true})
- const labels={'store-settings':['Configuración de la tienda','Datos del negocio, comprobantes y Zelle'],'web-orders':['Pedidos web','Revisa pedidos y capturas de pago'],orders:['Pedidos por encargo','Compras de clientes, seguimiento de envíos y entregas'],accounts:['Cuentas por cobrar','Créditos y saldos de pedidos por encargo'],customers:['Clientes','Directorio de contactos de la tienda'],cash:['Caja','Cobros registrados por día y forma de pago'],billing:['Facturación','Comprobantes comerciales emitidos'],expenses:['Gastos','Registro de egresos del negocio'],reports:['Reportes y ganancias','Control financiero mensual'],ai:['Encarguito AI','Grupo interno y reportes automáticos'],home:['Resumen general','Control financiero de Tu Encarguito'],sales:['Ventas y gastos','Registro y seguimiento mensual'],pos:['Punto de venta','Registra productos y pagos recibidos'],stock:['Inventario','Catálogo y control de existencias'],chat:['Mensajes','Consultas de clientes'],team:['Equipo','Administra los accesos de tu tienda']}
+ const labels={tasks:['Tareas del equipo','Organiza los pendientes del turno'],offers:['Enviar ofertas','Promociones para clientes suscritos'],promotions:['Promociones','Códigos y tarifas de envío'],wallet:['Billeteras','Crédito de clientes registrados'],'store-settings':['Configuración de la tienda','Datos del negocio, comprobantes y Zelle'],'web-orders':['Pedidos web','Revisa pedidos y capturas de pago'],orders:['Pedidos por encargo','Compras de clientes, seguimiento de envíos y entregas'],accounts:['Cuentas por cobrar','Créditos y saldos de pedidos por encargo'],customers:['Clientes','Directorio de contactos de la tienda'],cash:['Caja','Cobros registrados por día y forma de pago'],billing:['Facturación','Comprobantes comerciales emitidos'],expenses:['Gastos','Registro de egresos del negocio'],reports:['Reportes y ganancias','Control financiero mensual'],ai:['Encarguito AI','Grupo interno y reportes automáticos'],home:['Resumen general','Control financiero de Tu Encarguito'],sales:['Ventas y gastos','Registro y seguimiento mensual'],pos:['Punto de venta','Registra productos y pagos recibidos'],stock:['Inventario','Catálogo y control de existencias'],chat:['Mensajes','Consultas de clientes'],team:['Equipo','Administra los accesos de tu tienda']}
  $('dashTitle').textContent=labels[k][0];$('dashSub').textContent=labels[k][1]
  $('shop').hidden=!['pos','stock'].includes(k)
  $('cats').hidden=$('shop').hidden
@@ -762,6 +769,7 @@ function switchDash(k){
  if(k==='chat'){ $('dashcontent').innerHTML='<div class="dsection"><h2>Bandeja de atención</h2><div id="threads">Cargando conversaciones…</div></div>';return checkInbox()}
  if(k==='team')return inlineTeam()
  if(k==='store-settings')return storeSettingsPage()
+ if(['tasks','offers','promotions','wallet'].includes(k))return ({tasks:tasksPage,offers:operationsOffersPage,promotions:promotionsPage,wallet:walletPage})[k]().catch(error=>{if(section===k)$('dashcontent').textContent=error.message})
  if(k==='ai')return showAI()
  if(k==='orders')return orderPage()
  if(k==='web-orders')return onlineOrders()
@@ -815,7 +823,7 @@ function expenseForm(){
 async function inlineTeam(){
  if(!owner)return
  try{const users=await api('team');if(section!=='team')return
- $('dashcontent').innerHTML='<div class="dsection"><div class="row"><h2>Personal de la tienda</h2>'+button('team','','Agregar empleado','dashcta')+'</div><p class="sub">Los accesos se activan individualmente. Los encargados y cajeros no pueden ver ganancias.</p><div class="dscroll"><table class="dtable"><thead><tr><th>Correo</th><th>Rol</th><th>Acceso</th></tr></thead><tbody>'+users.map(x=>'<tr><td>'+esc(x.email)+'</td><td>'+esc(roles[x.role]||x.role)+'</td><td>'+button('invite',esc(x.email),'Generar enlace de activación','dashghost')+'</td></tr>').join('')+'</tbody></table></div></div>'
+ $('dashcontent').innerHTML='<div class="dsection"><div class="row"><h2>Personal de la tienda</h2>'+button('staff-access','','Crear acceso de empleado','dashcta')+button('team','','Gestionar roles','dashghost')+'</div><p class="sub">Los accesos se activan individualmente. Los encargados y cajeros no pueden ver ganancias.</p><div class="dscroll"><table class="dtable"><thead><tr><th>Correo</th><th>Rol</th><th>Acceso</th></tr></thead><tbody>'+users.map(x=>'<tr><td>'+esc(x.email)+'</td><td>'+esc(roles[x.role]||x.role)+'</td><td>'+button('invite',esc(x.email),'Generar enlace de activación','dashghost')+'</td></tr>').join('')+'</tbody></table></div></div>'
  }catch(e){if(section==='team')$('dashcontent').textContent=e.message}
 }
 
@@ -1047,7 +1055,7 @@ async function showReceipt(id){
  const customer=[c.name||'Consumidor final',c.document?'Cédula/RIF: '+c.document:'',c.phone?'Teléfono: '+c.phone:'',c.address||''].filter(Boolean).map(esc).join('<br>')
  const amount=bs?'Bs. '+Number(p.amount).toFixed(2):usd(s.total)
  const paper='<article class="receipt-paper"><div class="receipt-center"><h2>'+esc(shop.tradeName)+'</h2><p>'+seller+'</p><h3>COMPROBANTE DE VENTA</h3><b>NO FISCAL</b><p>'+esc(ref)+' · '+esc(fmtDate(s.created))+'</p></div><p><b>Cliente</b><br>'+customer+'</p><table><thead><tr><th>Artículo / cantidad</th><th>Total USD</th></tr></thead><tbody>'+lines.map(x=>'<tr><td>'+esc(x.n)+'<br><small>'+x.q+' × '+usd(x.price)+'</small></td><td>'+usd(x.q*x.price)+'</td></tr>').join('')+'</tbody></table>'+row('Subtotal',usd(subtotal))+(s.discount?row('Descuento','− '+usd(s.discount)):'')+row('Total USD',usd(s.total),'receipt-total')+(bs?row('Total bolívares',amount)+row(p.rateSource==='bcv'?'Tasa BCV'+(p.rateDate?' · '+p.rateDate:''):'Tasa Bs./USD',p.rate):'')+row('Pago',s.method)+(s.method==='Crédito'?row('Vencimiento',s.credit_due||'')+row('Abonado a la fecha',usd((s.credit_paid||0)/100))+row('Saldo por cobrar',usd(s.total-(s.credit_paid||0)/100)):'')+(p.reference?row('Referencia pago',p.reference):'')+(p.received!==null&&p.received!==undefined?row('Recibido',(bs?'Bs. ':'$')+Number(p.received).toFixed(2))+row('Vuelto',(bs?'Bs. ':'$')+Number(p.change).toFixed(2)):'')+'<p class="receipt-center">Gracias por tu compra.<br>Comprobante comercial. No sustituye una factura fiscal.</p></article>'
- modal('Venta · '+ref,'<div class="receipt-controls"><select id="receiptFormat" aria-label="Formato de impresión"><option value="80">Ticket 80 mm</option><option value="58">Ticket 58 mm</option><option value="A4">A4</option><option value="letter">Carta</option></select>'+button('printreceipt','','Imprimir / guardar PDF','dashcta')+button('receipts','','Historial','dashghost')+'</div>'+paper+button('close','','Listo','btn'))
+ modal('Venta · '+ref,'<div class="receipt-controls"><select id="receiptFormat" aria-label="Formato de impresión"><option value="80">Ticket 80 mm</option><option value="58">Ticket 58 mm</option><option value="A4">A4</option><option value="letter">Carta</option></select>'+button('printreceipt','','Imprimir / guardar PDF','dashcta')+button('receipts','','Historial','dashghost')+(owner?button('sale-correction',s.id,'Corregir venta','dashghost'):'')+'</div>'+paper+button('close','','Listo','btn'))
 }
 
 let aiRoom='',aiBusy=false,aiSeq=0,aiLastId=0
@@ -1092,6 +1100,7 @@ setInterval(()=>{if(section==='ai'&&!document.hidden&&!aiBusy)loadAI()},10000)
 
 /* COMMERCE_UI */
 /* ADMIN_PUSH_UI */
+/* STORE_OPERATIONS_UI */
 $('shopAccountLink').hidden=admin
 load()
 </script></html>

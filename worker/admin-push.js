@@ -32,35 +32,39 @@ const pushMessages={
  conversation:{title:'Tienes una nueva conversación',body:'Abre Mensajes para responder.',target:'/admin#chat'},
  message:{title:'Tienes un nuevo mensaje',body:'Abre Mensajes para responder.',target:'/admin#chat'},
  order:{title:'Tienes una nueva orden',body:'Revisa el pedido en el administrador.',target:'/admin#web-orders'},
+ task:{title:'Tienes una nueva tarea',body:'Abre Tareas del equipo para verla.',target:'/admin#tasks'},
  test:{title:'Notificaciones de Tu Encarguito',body:'Tu dispositivo ya puede recibir avisos.',target:'/admin'}
 }
 async function sendAdminPush(env,kind,onlyEmail='',onlyEndpoint=''){
  const owners=ownEmails(env)
  const {results}=await env.DB.prepare("SELECT d.email,d.subscription,d.endpoint,s.role FROM admin_push_devices d LEFT JOIN staff s ON s.email=d.email WHERE (?='' OR d.email=?) AND (?='' OR d.endpoint=?) ORDER BY d.updated DESC LIMIT 60").bind(onlyEmail,onlyEmail,onlyEndpoint,onlyEndpoint).all()
- const devices=results.filter(d=>owners.includes(d.email)||(kind!=='order'&&d.role==='manager'))
+ const devices=results.filter(d=>owners.includes(d.email)||kind!=='order'&&d.role==='manager'||['task','test'].includes(kind)&&d.role==='cashier')
+ return sendWebPush(env,devices,pushMessages[kind],device=>env.DB.prepare('DELETE FROM admin_push_devices WHERE endpoint=? AND email=?').bind(device.endpoint,device.email).run(),kind==='order'?3600:600)
+}
+async function sendWebPush(env,devices,notice,remove,ttl){
  if(!devices.length)return 0
  const key=await pushKeys(env)
  if(!key)return 0
  const [iv,cipher]=key.sealed_key.split('.')
  const privateKey=new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:pushDecoding(iv)},await pushSealKey(env.AUTH_PEPPER),pushDecoding(cipher)))
  const vapid={subject:'https://www.tuencargito.com/',publicKey:key.public_key,privateKey}
- const message={data:JSON.stringify(pushMessages[kind]),options:{ttl:kind==='order'?3600:600,urgency:'high'}}
+ const message={data:JSON.stringify(notice),options:{ttl,urgency:'high'}}
  const resultsSent=await Promise.allSettled(devices.map(async device=>{
   const subscription=JSON.parse(device.subscription)
   if(!validSubscription(subscription)||subscription.endpoint!==device.endpoint)return false
   const data=await buildPushPayload(message,subscription,vapid)
   const response=await fetch(device.endpoint,{...data,redirect:'error',signal:AbortSignal.timeout(6000)})
-  if(response.status===404||response.status===410)await env.DB.prepare('DELETE FROM admin_push_devices WHERE endpoint=? AND email=?').bind(device.endpoint,device.email).run()
+  if(response.status===404||response.status===410)await remove(device)
   return response.ok
  }))
  return resultsSent.filter(r=>r.status==='fulfilled'&&r.value).length
 }
-function queueAdminPush(ctx,env,kind){
- const task=sendAdminPush(env,kind).catch(()=>console.warn('No se pudo completar el envío de un aviso push.'))
+function queueAdminPush(ctx,env,kind,email=''){
+ const task=sendAdminPush(env,kind,email).catch(()=>console.warn('No se pudo completar el envío de un aviso push.'))
  if(ctx?.waitUntil)ctx.waitUntil(task)
 }
 async function adminPushRoute(request,env,url,role,email){
- if(!['owner','manager'].includes(role))return fail('Acceso restringido.',403)
+ if(!['owner','manager','cashier'].includes(role))return fail('Acceso restringido.',403)
  if(request.method==='GET'&&url.pathname==='/api/admin-push/key')return json({publicKey:(await pushKeys(env,true)).public_key})
  if(request.method!=='POST'||request.headers.get('origin')!==url.origin||request.headers.get('content-type')!=='application/json')return fail('Acceso restringido.',403)
  const data=await request.json().catch(()=>null)

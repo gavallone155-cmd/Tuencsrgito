@@ -19,7 +19,7 @@ function renderRails(list){
 async function showCustomerAccount(mode='login',after=null){
  if(mode==='login'){const data=await api('shop/account');shopAccount=data.customer
   if(shopAccount){
-   modal('Mi cuenta','<p>'+esc(shopAccount.first_name+' '+shopAccount.last_name)+'</p><h3>Mis pedidos</h3>'+shopOrdersHTML(data.orders,false)+button('shop-logout','','Cerrar sesión','btn light'))
+   modal('Mi cuenta','<p>'+esc(shopAccount.first_name+' '+shopAccount.last_name)+'</p><div class="pos-payment"><b>Billetera · '+usd(data.balance/100)+'</b></div><h3>Mis pedidos</h3>'+shopOrdersHTML(data.orders,false)+button('shop-logout','','Cerrar sesión','btn light'))
    return
   }
  }
@@ -47,24 +47,61 @@ async function proofData(file){
 
 async function shopCheckout(){
  if(!entries().length)return showBag()
- const [{customer},config]=await Promise.all([api('shop/account'),api('shop/config')]);shopAccount=customer
+ const [{customer,balance},config]=await Promise.all([api('shop/account'),api('shop/config')]);shopAccount=customer
  webOrderId??=crypto.randomUUID()
- modal('Finalizar pedido','<p><b>Total '+usd(total())+'</b> · Retiro en C.C. Lameda, local 10</p><form class="stack" id="webCheckout">'+(customer?'<p>'+esc(customer.first_name+' '+customer.last_name)+'</p>':'<label>Nombre y apellido<input name="name" autocomplete="name" required maxlength="141"></label><label>Correo<input name="email" type="email" required autocomplete="email" maxlength="180"></label>')+'<label>Cómo quieres pagar<select name="method"><option value="store">Pagar en tienda al retirar</option><option value="zelle">Zelle · adjuntar captura</option></select></label><div id="zelleProof" hidden><p>'+ (config.zelle?'Zelle de Tu Encarguito: <b>'+esc(config.zelle)+'</b>':'Si ya tienes los datos de Zelle de Tu Encarguito, puedes adjuntar tu captura. Para pedir los datos, contacta con la tienda antes de transferir.')+'</p><label>Captura del pago<input type="file" name="proof" accept="image/jpeg,image/png,image/webp"></label></div><button class="btn red">Enviar pedido</button></form>'+button('bag','','Volver a la bolsa','text'))
- const form=$('webCheckout'),method=form.elements.method,upload=form.elements.proof
- method.onchange=()=>{$('zelleProof').hidden=method.value!=='zelle';upload.required=method.value==='zelle'}
- form.onsubmit=async e=>{e.preventDefault();e.submitter.disabled=true
-  try{
-   const values=new FormData(form),method=values.get('method')
-   const order=await api('shop/order',{id:webOrderId,name:values.get('name'),email:values.get('email'),method,total:Math.round(total()*100),lines:entries().map(({id,q})=>({id,q})),proof:method==='zelle'?await proofData(upload.files[0]):null})
-   bag={};webOrderId=null;counter()
-   modal('Pedido recibido','<p>Referencia <b>'+esc(order.id.slice(0,8).toUpperCase())+'</b></p><p>'+ (method==='zelle'?'Tu pago quedó pendiente de revisión.':'La tienda revisará el pedido. Paga cuando retires en el local.')+'</p>'+button('close','','Entendido','btn red'))
-  }catch(err){$('error').textContent=err.message;e.submitter.disabled=false}
+ modal('Finalizar pedido','<form class="stack" id="webCheckout">'+(customer?'<p>'+esc(customer.first_name+' '+customer.last_name)+'</p>':'<label>Nombre y apellido<input name="name" autocomplete="name" required maxlength="141"></label><label>Correo<input name="email" type="email" required autocomplete="email" maxlength="180"></label>'+button('shop-account','','Iniciar sesión o crear cuenta','text'))+
+ '<label>Cómo quieres recibirlo<select name="delivery"><option value="pickup">Retiro en C.C. Lameda, local 10</option>'+(config.delivery===null?'':'<option value="delivery">Envío local en Valera</option>')+'</select></label><label id="checkoutAddress" hidden>Dirección de envío<textarea name="address" maxlength="300" autocomplete="street-address"></textarea></label>'+
+ '<label>Código de promoción<input name="promo" maxlength="24" autocapitalize="characters" placeholder="Opcional"></label>'+
+ (customer?'<label><input type="checkbox" name="wallet"> Usar mi billetera · '+usd(balance/100)+'</label>':'')+
+ '<button type="button" class="dashghost" id="refreshQuote">Actualizar total</button><div id="quoteSummary" class="pos-payment" aria-live="polite"></div>'+
+ '<label id="checkoutMethod">Cómo quieres pagar<select name="method"><option value="store">Pagar en tienda al retirar</option><option value="zelle">Zelle · adjuntar captura</option></select></label>'+
+ '<div id="zelleProof" hidden><p>'+(config.zelle?'Zelle de Tu Encarguito: <b>'+esc(config.zelle)+'</b>':'Si ya tienes los datos de Zelle de Tu Encarguito, adjunta tu captura. Si te faltan, consulta con la tienda antes de transferir.')+'</p><label>Captura del pago<input type="file" name="proof" accept="image/jpeg,image/png,image/webp"></label></div>'+
+ '<button class="btn red" id="checkoutSubmit">Enviar pedido</button></form>'+button('bag','','Volver a la bolsa','text'))
+ const form=$('webCheckout'),method=form.elements.method,upload=form.elements.proof,address=form.elements.address,submit=$('checkoutSubmit')
+ if(delivery&&config.delivery!==null)form.elements.delivery.value='delivery'
+ let quote=null,seq=0
+ const fields=()=>({delivery:form.elements.delivery.value,promo:form.elements.promo.value,wallet:!!form.elements.wallet?.checked,lines:entries().map(({id,q})=>({id,q}))})
+ const sync=()=>{
+  const shipped=form.elements.delivery.value==='delivery',needsPayment=quote?.due!==0
+  $('checkoutAddress').hidden=!shipped;address.required=shipped
+  $('checkoutMethod').hidden=!needsPayment
+  method.options[0].disabled=shipped&&needsPayment
+  if(shipped&&needsPayment&&method.value==='store')method.value='zelle'
+  const zelle=needsPayment&&method.value==='zelle'
+  $('zelleProof').hidden=!zelle;upload.required=zelle
  }
+ async function updateQuote(){
+  const own=++seq;quote=null;submit.disabled=true;sync();$('error').textContent=''
+  try{
+   const next=await api('shop/quote',fields())
+   if(own!==seq||!form.isConnected)return
+   quote=next
+   $('quoteSummary').innerHTML='<b>Total: '+usd(quote.total/100)+'</b><br>Productos '+usd(quote.sub/100)+' · Envío '+usd(quote.shipping/100)+(quote.discount?' · Descuento −'+usd(quote.discount/100):'')+(quote.wallet?'<br>Billetera −'+usd(quote.wallet/100):'')+'<br><b>Por pagar: '+usd(quote.due/100)+'</b>'
+   sync();submit.disabled=false
+  }catch(error){if(own===seq&&form.isConnected){$('quoteSummary').textContent='Revisa el resumen';$('error').textContent=error.message}}
+ }
+ form.elements.delivery.onchange=updateQuote
+ form.elements.promo.oninput=()=>{quote=null;submit.disabled=true}
+ form.elements.promo.onchange=updateQuote
+ if(form.elements.wallet)form.elements.wallet.onchange=updateQuote
+ $('refreshQuote').onclick=updateQuote
+ method.onchange=sync
+ form.onsubmit=async e=>{
+  e.preventDefault();if(!quote)return updateQuote()
+  submit.disabled=true
+  try{
+   const values=new FormData(form),pay=quote.due?values.get('method'):'store'
+   const order=await api('shop/order',{...fields(),id:webOrderId,name:values.get('name'),email:values.get('email'),method:pay,address:values.get('address'),total:quote.total,due:quote.due,proof:pay==='zelle'?await proofData(upload.files[0]):null})
+   bag={};webOrderId=null;counter()
+   modal('Pedido recibido','<p>Referencia <b>'+esc(order.id.slice(0,8).toUpperCase())+'</b></p><p>'+(!order.due?'La tienda revisará tu pedido. El importe ya está cubierto.':pay==='zelle'?'Tu pago quedó pendiente de revisión.':'Paga cuando retires en el local.')+'</p>'+button('close','','Entendido','btn red'))
+  }catch(error){$('error').textContent=error.message;submit.disabled=false}
+ }
+ await updateQuote()
 }
 
 function shopOrdersHTML(orders,review){
  const labels={pending:'Pendiente de revisión',confirmed:'Confirmado',rejected:'Rechazado'}
- return orders.length?orders.map(order=>'<article class="web-order"><div class="row between"><b>'+esc(order.id.slice(0,8).toUpperCase())+' · '+usd(order.total_cents/100)+'</b><span>'+esc(labels[order.status])+'</span></div><small>'+esc(fmtDate(order.created))+' · '+(order.method==='zelle'?'Zelle':'Pago en tienda')+'</small>'+(review?'<p>'+esc(order.name)+' · '+esc(order.email)+'</p>':'')+'<ul>'+JSON.parse(order.items).map(line=>'<li>'+line.q+' × '+esc(line.name)+'</li>').join('')+'</ul>'+(review&&order.has_proof?'<a href="/api/shop/proof?id='+encodeURIComponent(order.id)+'" target="_blank" rel="noopener">Ver captura privada</a>':'')+(review&&order.status==='pending'?'<div class="row">'+button('web-confirm',order.id,order.method==='zelle'?'Confirmar pago':'Confirmar pedido','dashcta')+button('web-reject',order.id,'Rechazar','dashghost')+'</div>':'')+'</article>').join(''):'<p>Aún no hay pedidos.</p>'
+ return orders.length?orders.map(order=>'<article class="web-order"><div class="row between"><b>'+esc(order.id.slice(0,8).toUpperCase())+' · '+usd(order.total_cents/100)+'</b><span>'+esc(labels[order.status])+'</span></div><small>'+esc(fmtDate(order.created))+' · '+(order.method==='zelle'?'Zelle':order.wallet_cents===order.total_cents&&order.wallet_cents>0?'Billetera':'Pago en tienda')+' · '+(order.delivery==='delivery'?'Envío':'Retiro')+'</small>'+(order.shipping_cents||order.discount_cents||order.wallet_cents?'<p>Envío '+usd(order.shipping_cents/100)+' · Descuento '+usd(order.discount_cents/100)+' · Billetera '+usd(order.wallet_cents/100)+'</p>':'')+(review&&order.address?'<p>Dirección: '+esc(order.address)+'</p>':'')+(review?'<p>'+esc(order.name)+' · '+esc(order.email)+'</p>':'')+'<ul>'+JSON.parse(order.items).map(line=>'<li>'+line.q+' × '+esc(line.name)+'</li>').join('')+'</ul>'+(review&&order.has_proof?'<a href="/api/shop/proof?id='+encodeURIComponent(order.id)+'" target="_blank" rel="noopener">Ver captura privada</a>':'')+(review&&order.status==='pending'?'<div class="row">'+button('web-confirm',order.id,order.method==='zelle'?'Confirmar pago':'Confirmar pedido','dashcta')+button('web-reject',order.id,'Rechazar','dashghost')+'</div>':'')+'</article>').join(''):'<p>Aún no hay pedidos.</p>'
 }
 async function onlineOrders(){
  $('dashcontent').innerHTML='<section class="dsection">Cargando pedidos…</section>'

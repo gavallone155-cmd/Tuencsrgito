@@ -13,6 +13,7 @@ sql.exec(fs.readFileSync('drizzle/0005_encargos_credit.sql','utf8'))
 sql.exec(fs.readFileSync('drizzle/0006_independent_auth.sql','utf8'))
 sql.exec(fs.readFileSync('drizzle/0007_online_store.sql','utf8'))
 sql.exec(fs.readFileSync('drizzle/0008_admin_push.sql','utf8'))
+sql.exec(fs.readFileSync('drizzle/0009_store_operations.sql','utf8'))
 const env={STORE_OWNER:'test@example.invalid',SETUP_TOKEN:'x'.repeat(40),AUTH_PEPPER:'y'.repeat(64),ASSETS:{fetch(req){let p=new URL(req.url).pathname;const f='dist/assets'+p;return fs.existsSync(f)?new Response(fs.readFileSync(f),{headers:{'content-type':'image/webp'}}):new Response(null,{status:404})}},DB:{prepare(s){
 const st=sql.prepare(s);let params=[]
 return {bind(...x){params=x;return this},all(){return {results:st.all(...params)}},first(){return st.get(...params)},run(){return {meta:st.run(...params)}}}
@@ -491,3 +492,60 @@ assert.equal(storeReceipt.payment.store.tradeName,business.tradeName)
 assert.equal(storeReceipt.payment.store.rif,'J-12345678-9')
 assert.equal((await call('/api/receipt?id='+order.id)).payment.store.rif,'')
 console.log('OK: owner-only store settings, receipt snapshots and shared Zelle settings')
+
+const ops=async(name,body,user='test',expected=200)=>{
+ const result=await pushPost('operations/'+name,body,{...pushHeaders,cookie:user?testSession(user):''})
+ assert.equal(result.status,expected,name);return result.json()
+}
+await ops('delivery',{cents:350},null,403)
+await ops('delivery',{cents:350})
+await ops('promotions',{code:'primerenvio',kind:'shipping',amount:0,first:true})
+const walletCredit={id:crypto.randomUUID(),email:'ana@example.invalid',cents:20000,note:'Crédito de prueba'}
+await ops('wallet',walletCredit,null,403)
+await ops('wallet',walletCredit)
+assert.equal((await ops('wallet',walletCredit)).balance,20000)
+const newShopper=await shop('login',{body:{email:'ana@example.invalid',password:'test-account-password'}})
+const buyer=newShopper.headers.get('set-cookie').split(';')[0]
+const shippingOrder={...onlineOrder,id:crypto.randomUUID(),delivery:'delivery',address:'Dirección de prueba en Valera',promo:'primerenvio',wallet:true}
+const waived=await (await shop('quote',{body:shippingOrder,cookie:buyer})).json()
+assert.equal(waived.shipping,350)
+assert.equal(waived.discount,350)
+assert.equal(waived.due,0)
+await shop('order',{body:{...shippingOrder,total:waived.total,due:waived.due},cookie:buyer,status:201})
+await shop('quote',{body:shippingOrder,cookie:buyer,status:409})
+assert.equal((await (await shop('account',{cookie:buyer})).json()).balance,20000-waived.wallet)
+await shop('review',{body:{id:shippingOrder.id,status:'rejected'},cookie:testSession('test')})
+assert.equal((await (await shop('account',{cookie:buyer})).json()).balance,20000)
+const ownerHash=sql.prepare('SELECT password_hash FROM auth_accounts WHERE email=?').get('test@example.invalid').password_hash
+await ops('staff-password',{email:'test@example.invalid',role:'cashier',password:'Temp-123456789'},'test',400)
+await ops('staff-password',{email:'nuevo@example.invalid',role:'cashier',password:'Temp-123456789'})
+const staffFirst=await authPost('/login',{email:'nuevo@example.invalid',password:'Temp-123456789'},'127.0.0.45')
+assert.equal(staffFirst.headers.get('location'),'/first-login')
+assert.equal(staffFirst.headers.get('set-cookie'),null)
+assert.equal((await authPost('/first-login',{email:'nuevo@example.invalid',temporary:'Temp-123456789',password:'Employee-new-124'},'127.0.0.45')).headers.get('location'),'/admin')
+assert.equal(sql.prepare('SELECT password_hash FROM auth_accounts WHERE email=?').get('test@example.invalid').password_hash,ownerHash)
+const teamTask={id:crypto.randomUUID(),assignee:'nuevo@example.invalid',title:'Revisar etiquetas',due:''}
+await ops('tasks',teamTask)
+await ops('task-done',{id:teamTask.id},'test',409)
+await ops('task-done',{id:teamTask.id},'nuevo')
+const correction={id:settingsSale.id,rev:0,name:'Nombre corregido',document:'',phone:'',reference:'Referencia corregida',method:storeReceipt.method}
+await ops('sale-correction',correction,'nuevo',403)
+await ops('sale-correction',correction)
+await ops('sale-correction',correction,'test',409)
+const correctedReceipt=await call('/api/receipt?id='+settingsSale.id)
+assert.equal(correctedReceipt.total,storeReceipt.total)
+assert.equal(correctedReceipt.payment.reference,'Referencia corregida')
+assert.equal((await catalog()).find(x=>x.id===forReceipt.id).stock,forReceipt.stock===null?null:forReceipt.stock-1)
+assert.equal(sql.prepare('SELECT count(*) AS n FROM sale_correction_log WHERE sale_id=?').get(settingsSale.id).n,1)
+const optOut='a'.repeat(64),campaign=crypto.randomUUID()
+await ops('offer-subscribe',{...device,optOut},null)
+await ops('offers',{campaign,title:'Oferta',body:'Prueba',after:''},null,403)
+const originalFetch=globalThis.fetch
+globalThis.fetch=async()=>new Response(null,{status:201})
+try{
+ assert.equal((await ops('offers',{campaign,title:'Oferta',body:'Prueba',after:''})).sent,1)
+ assert.equal((await ops('offers',{campaign,title:'Oferta',body:'Prueba',after:''})).sent,0)
+}finally{globalThis.fetch=originalFetch}
+await ops('offer-unsubscribe',{endpoint:device.endpoint,optOut},null)
+assert.ok((await (await publicRequest('/')).text()).includes('Creado por Gennaro Avallone'))
+console.log('OK: coupons, wallet credits/refunds, employee activation, task privacy, audited sale corrections and opt-in offers')

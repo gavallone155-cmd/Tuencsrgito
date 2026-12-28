@@ -12,10 +12,10 @@ self.addEventListener('push',event=>{
 self.addEventListener('notificationclick',event=>{
  event.notification.close()
  const path=event.notification.data?.target
- const target=new URL(['/admin','/admin#chat','/admin#web-orders'].includes(path)?path:'/admin',self.location.origin).href
+ const target=new URL(['/','/admin','/admin#chat','/admin#web-orders','/admin#tasks'].includes(path)?path:'/admin',self.location.origin).href
  event.waitUntil((async()=>{
   const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true})
-  const admin=windows.find(client=>new URL(client.url).pathname==='/admin')
+  const admin=windows.find(client=>new URL(client.url).pathname===new URL(target).pathname)
   if(admin){await admin.navigate(target);return admin.focus()}
   return self.clients.openWindow(target)
  })())

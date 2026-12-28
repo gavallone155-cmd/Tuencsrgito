@@ -42,10 +42,10 @@ if (!database?.id || settings.bindings.some(binding => ![...retainedTypes, 'asse
 const schema = await request(`/d1/database/${database.id}/query`, {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ sql: 'SELECT p.barcode FROM products p CROSS JOIN shop_settings CROSS JOIN shop_orders CROSS JOIN shop_customers CROSS JOIN shop_sessions CROSS JOIN admin_push_keys CROSS JOIN admin_push_devices LIMIT 0' }),
+  body: JSON.stringify({ sql: 'SELECT p.barcode,s.correction_rev,a.must_change FROM products p CROSS JOIN sales s CROSS JOIN auth_accounts a CROSS JOIN shop_settings CROSS JOIN shop_orders CROSS JOIN shop_customers CROSS JOIN shop_sessions CROSS JOIN admin_push_keys CROSS JOIN admin_push_devices CROSS JOIN wallet_entries CROSS JOIN shop_promotions CROSS JOIN staff_tasks CROSS JOIN customer_push_devices CROSS JOIN sale_correction_log LIMIT 0' }),
 });
 if (!schema.every(statement => statement.success)) {
-  throw new Error('Aplica las migraciones 0007 y 0008 de la tienda antes de publicar.');
+  throw new Error('Aplica las migraciones 0007, 0008 y 0009 de la tienda antes de publicar.');
 }
 
 const manifest = {};
