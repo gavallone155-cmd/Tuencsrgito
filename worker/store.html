@@ -413,6 +413,25 @@ dialog .line .thumb .fallback{font-size:10px;display:grid;place-items:center;lin
 .scan-frame #scanVideo{display:block;width:100%;height:100%;max-height:none;object-fit:contain;border-radius:0}
 .scan-guide{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:82%;height:40%;border:2px solid #fff;border-radius:9px;box-shadow:0 0 0 160px #07172740;pointer-events:none}
 .scan-guide:after{content:'';position:absolute;left:6%;right:6%;top:50%;height:1px;background:#b6f6d7;box-shadow:0 0 8px #b6f6d7}
+
+#brands{height:auto;min-height:142px;flex-direction:column;align-items:stretch;gap:12px;padding:17px 14px 14px!important;border:1px solid #dde6ec;border-radius:18px;background:#f6f9fb;margin:12px 0 20px}
+#brands>span{position:static!important;max-width:none!important;font-size:clamp(16px,2vw,22px);font-weight:850;letter-spacing:.035em;color:#123660}
+#brands .carousel{width:100%;flex:auto;grid-auto-columns:clamp(140px,23%,230px);gap:10px}
+#brands .carousel button{height:76px;min-height:76px;border:1px solid #e0e8ee;border-radius:13px;background:#fff;box-shadow:0 2px 4px #183c6110;padding:8px 6px;font-size:clamp(22px,3vw,30px);color:#173856;white-space:normal;line-height:1.01;overflow-wrap:normal}
+#brands .carousel button:nth-child(3){font-size:clamp(25px,3vw,34px)}
+#brands .carousel button:nth-child(4),#brands .carousel button:nth-child(5),#brands .carousel button[data-id="NEW BALANCE"],#brands .carousel button[data-id="CALVIN KLEIN"],#brands .carousel button[data-id="MAYBELLINE"]{font-size:clamp(17px,2vw,23px);letter-spacing:.02em}
+@media(max-width:680px){#brands{min-height:126px;gap:9px;padding:12px 10px!important;margin-bottom:14px}#brands .carousel{grid-auto-columns:43%;gap:8px}#brands .carousel button{height:68px;min-height:68px}}
+.payroll-panel>.row{gap:10px;margin-bottom:8px}
+.payroll-list{display:grid;gap:10px;margin-top:16px}
+.payroll-entry{display:grid;gap:8px;padding:12px;border:1px solid #e0e7ed;border-radius:12px;background:#fff;overflow-wrap:anywhere}
+.payroll-entry .row{gap:10px;flex-wrap:wrap}
+.payroll-entry strong,.payroll-entry b{color:#153b61}
+.payroll-entry p,.payroll-entry small{color:#53677a;font-size:13px}
+.payroll-paid{font-size:12px;font-weight:700;color:#167047;background:#edf7f0;border-radius:20px;padding:5px 10px}
+.payroll-void{color:#933b36!important}
+.payroll-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.payroll-dates label,.payroll-dates input{min-width:0;width:100%;box-sizing:border-box}
+@media(max-width:380px){.payroll-dates{grid-template-columns:1fr}}
 </style>
 <div class="bar"><span data-icon="pin"></span>Valera · Retira en el C.C. Lameda, local 10</div>
 <header class="wrap"><a class="logo" href="/"><i></i><div>Tu Encarguito</div></a>
@@ -421,7 +440,7 @@ dialog .line .thumb .fallback{font-size:10px;display:grid;place-items:center;lin
 <main class="wrap"><nav id="cats" aria-label="Categorías"></nav>
 <div id="newYear" hidden><b>¡Feliz Año 2027!</b> Te desea Tu Encarguito</div>
 <section class="hero" id="hero"><video playsinline muted loop hidden preload="metadata" id="featuredClip" aria-hidden="true"></video><img id="heroProduct" hidden alt=""><div class="city">USA · VALERA</div><h1>Tu estilo,<br><em>sin fronteras.</em></h1><a class="btn red" href="#shop">Ver colección</a><div class="slideControls"><button class="dot" aria-label="Banner 1" aria-pressed="true"></button><button class="dot" aria-label="Banner 2" aria-pressed="false"></button><button class="dot" aria-label="Banner 3" aria-pressed="false"></button><button id="heroPause" aria-label="Pausar banners">Ⅱ</button></div></section>
-<div class="brandrow" id="brands"><span>COMPRAR POR MARCA</span><div class="carousel" aria-label="Marcas" tabindex="0"><button data-action="brand" data-id="ADIDAS">adidas</button><button data-action="brand" data-id="NIKE">NIKE</button><button data-action="brand" data-id="ZARA">ZARA</button><button data-action="brand" data-id="TOMMY HILFIGER">TOMMY HILFIGER</button><button data-action="brand" data-id="GYMSHARK">GYMSHARK</button><button data-action="brand" data-id="REEBOK">Reebok</button></div><button id="pause" aria-label="Pausar marcas" title="Pausar marcas">Ⅱ</button></div><section class="admin" id="panel" hidden><h1>Administración</h1><div class="metrics" id="metrics"></div><div class="row"><button class="btn" id="inbox" data-action="inbox">Mensajes</button><button class="btn" data-action="team">Equipo</button><button class="btn" data-action="report">Control de ventas</button><button class="btn" data-action="new">Nuevo producto</button><button class="btn light" data-action="export">Exportar inventario</button><button class="btn light" data-action="history">Ventas</button><button class="btn light" data-action="bag">Punto de venta</button><a href="/" class="text">Tienda</a></div><p class="sub">Usa el buscador para localizar artículos. Edita las existencias y el precio de oferta o añade artículos al punto de venta.</p></section>
+<div class="brandrow" id="brands"><span>COMPRAR POR MARCA</span><div class="carousel" aria-label="Marcas" tabindex="0"><button data-action="brand" data-id="ADIDAS">adidas</button><button data-action="brand" data-id="NIKE">NIKE</button><button data-action="brand" data-id="ZARA">ZARA</button><button data-action="brand" data-id="TOMMY HILFIGER">TOMMY HILFIGER</button><button data-action="brand" data-id="GYMSHARK">GYMSHARK</button><button data-action="brand" data-id="REEBOK">Reebok</button><button data-action="brand" data-id="PUMA">PUMA</button><button data-action="brand" data-id="CARTER’S">Carter’s</button><button data-action="brand" data-id="H&M">H&M</button><button data-action="brand" data-id="GUESS">GUESS</button><button data-action="brand" data-id="LEVI’S">Levi’s</button><button data-action="brand" data-id="NEW BALANCE">New Balance</button><button data-action="brand" data-id="KIPLING">Kipling</button><button data-action="brand" data-id="CALVIN KLEIN">Calvin Klein</button><button data-action="brand" data-id="MAYBELLINE">Maybelline</button><button data-action="brand" data-id="BEATS">Beats</button></div><button id="pause" aria-label="Pausar marcas" title="Pausar marcas">Ⅱ</button></div><section class="admin" id="panel" hidden><h1>Administración</h1><div class="metrics" id="metrics"></div><div class="row"><button class="btn" id="inbox" data-action="inbox">Mensajes</button><button class="btn" data-action="team">Equipo</button><button class="btn" data-action="report">Control de ventas</button><button class="btn" data-action="new">Nuevo producto</button><button class="btn light" data-action="export">Exportar inventario</button><button class="btn light" data-action="history">Ventas</button><button class="btn light" data-action="bag">Punto de venta</button><a href="/" class="text">Tienda</a></div><p class="sub">Usa el buscador para localizar artículos. Edita las existencias y el precio de oferta o añade artículos al punto de venta.</p></section>
 <div class="wrap" id="categoryRails" hidden></div><section id="shop"><div class="row between sortrow"><h2 id="heading">Catálogo</h2><select id="sort" aria-label="Ordenar"><option value="rank">Destacados</option><option value="asc">Menor precio</option><option value="desc">Mayor precio</option><option value="promo">En oferta</option></select><button type="button" id="filterToggle" aria-expanded="false" aria-controls="productFilters">Filtros</button></div><div class="filters" id="productFilters"><select id="brand" aria-label="Marca"><option value="">Todas las marcas</option></select><select id="size" aria-label="Talla"><option value="">Tallas</option></select><input id="budget" type="number" min="0" placeholder="Hasta $" aria-label="Precio máximo en dólares"><button data-action="reset">Limpiar</button><p class="sub" id="summary" aria-live="polite"></p></div><div id="loading">Cargando catálogo…</div><div class="grid" id="items"><!--first-products--></div><button class="btn light center" id="more" data-action="more" hidden>Ver más productos</button></section>
 <details><summary>¿Cómo hago mi pedido?</summary><p>Agrega los artículos a tu bolsa y abre la consulta en WhatsApp. Envía el mensaje para que la tienda confirme talla, disponibilidad, precio final y forma de pago. La consulta no reserva productos ni genera cobros.</p></details>
 <details><summary>Retiros y envíos</summary><p>Retira tu compra en el C.C. Lameda, local 10, Valera, estado Trujillo. Para envíos, indica tu ciudad por WhatsApp y confirma cobertura, costo y tiempo de entrega antes de pagar.</p></details>
@@ -523,7 +542,7 @@ async function load(){
  $('panel').hidden=!admin;$('bagtitle').textContent=admin?'Caja':'Mi bolsa'
  $('loading').hidden=true
  useCatalog(r)
- if(!admin){slide(0);pauseHero()}if(admin){buildDash();if(['home','sales','expenses','reports'].includes(section))refreshFinance()}
+ if(!admin){slide(0);pauseHero()}if(admin){buildDash();if(['home','sales','expenses','reports','payroll'].includes(section))refreshFinance()}
  if(!admin&&location.search){const id=new URLSearchParams(location.search).get('producto');if(map[id]&&map[id].stock!==0)detail(map[id])}
  }catch{$('loading').hidden=false;$('loading').innerHTML='No se pudo cargar el catálogo. <button class="text" data-action="retry">Reintentar</button>'}
 }
@@ -800,6 +819,8 @@ document.addEventListener('click',async e=>{
   return
  }
  if(a==='dashnav')return switchDash(id)
+ if(a==='employee-payment'&&owner)return employeePaymentForm()
+ if(a==='employee-payment-void'&&owner)return employeePaymentVoid(id)
  if(a==='expense'&&owner)return expenseForm()
  if(a==='invite'&&owner){const r=await api('invite',{email:id});modal('Activación del empleado','<p>Enlace privado de un solo uso, válido por 24 horas. Envíalo únicamente a la persona autorizada.</p><input readonly id="inviteURL" value="'+esc(r.url)+'">'+button('copyinvite','','Copiar enlace','dashcta'));return}
  if(a==='copyinvite'){await navigator.clipboard.writeText($('inviteURL').value);b.textContent='Copiado';return}
@@ -1096,7 +1117,7 @@ function buildDash(){
  ['Vista general',owner?[['home','Resumen','home'],['ai','Encarguito AI','ai']]:[['ai','Encarguito AI','ai']]],
  ['Ventas y clientes',[['pos','Punto de venta','cash'],...(owner?[['sales','Ventas','cash'],['web-orders','Pedidos web','stock']]:[]),['customers','Clientes','people'],...(role!=='cashier'?[['orders','Pedidos por encargo','stock'],['accounts','Cuentas por cobrar','cash']]:[]),['cash','Caja','cash'],['billing','Facturación','cash']]],
  ['Productos y compras',[['stock','Inventario','stock']]],
- ...(owner?[['Finanzas y reportes',[['expenses','Gastos','cash'],['reports','Reportes y ganancias','home']]]]:[]),
+ ...(owner?[['Finanzas y reportes',[['expenses','Gastos','cash'],['payroll','Pago de empleados','people'],['reports','Reportes y ganancias','home']]]]:[]),
  ...(role!=='cashier'?[['Equipo',[['chat','Mensajes','chat'],['store-settings','Configuración de la tienda','stock'],...(owner?[['team','Usuarios y roles','people']]:[])]]]:[])
  ]
  side.innerHTML='<div class="mark"><img src="/foto/logo?v=4" alt=""><div>Tu Encarguito<small>'+roles[role]+'</small></div><button class="menu-close" aria-label="Cerrar menú">×</button></div><label class="menu-search"><input aria-label="Buscar módulo" placeholder="Buscar módulo"></label>'+groups.map(([title,items])=>'<details class="menugroup" open><summary>'+title+'</summary><div>'+items.map(([k,l,i])=>linkNav(k,l,i)).join('')+'</div></details>').join('')+'<div class="push"></div><a class="footlink" href="/">Ver tienda</a><a class="footlink" href="/logout">'+navIcon('logout')+' Cerrar sesión</a>'
@@ -1134,15 +1155,15 @@ function buildDash(){
  if(target==='avisos')$('avisos')?.scrollIntoView({block:'start'})
 }
 function switchDash(k){
- if(!admin||(!owner&&['home','sales','team','expenses','reports','web-orders'].includes(k))||(role==='cashier'&&['chat','orders','accounts','store-settings'].includes(k)))return
+ if(!admin||(!owner&&['home','sales','team','expenses','reports','web-orders','payroll'].includes(k))||(role==='cashier'&&['chat','orders','accounts','store-settings'].includes(k)))return
  document.body.classList.remove('menu-open')
  section=k
  if(k==='pos'||k==='stock')syncStore()
  $('dashSettingsTools').hidden=!(k==='team'||k==='store-settings')
- const fin=['home','sales','expenses','reports'].includes(k)
+ const fin=['home','sales','expenses','reports','payroll'].includes(k)
  $('dashMonth').hidden=!fin
  $('sidebar').querySelectorAll('.navbtn').forEach(x=>{x.classList.toggle('selected',x.dataset.id===k);if(x.dataset.id===k)x.closest('details').open=true})
- const labels={'store-settings':['Configuración de la tienda','Datos del negocio, comprobantes y Zelle'],'web-orders':['Pedidos web','Revisa pedidos y capturas de pago'],orders:['Pedidos por encargo','Compras de clientes, seguimiento de envíos y entregas'],accounts:['Cuentas por cobrar','Créditos y saldos de pedidos por encargo'],customers:['Clientes','Directorio de contactos de la tienda'],cash:['Caja','Cobros registrados por día y forma de pago'],billing:['Facturación','Comprobantes comerciales emitidos'],expenses:['Gastos','Registro de egresos del negocio'],reports:['Reportes y ganancias','Control financiero mensual'],ai:['Encarguito AI','Grupo interno y reportes automáticos'],home:['Resumen general','Control financiero de Tu Encarguito'],sales:['Ventas y gastos','Registro y seguimiento mensual'],pos:['Punto de venta','Registra productos y pagos recibidos'],stock:['Inventario','Catálogo y control de existencias'],chat:['Mensajes','Consultas de clientes'],team:['Equipo','Administra los accesos de tu tienda']}
+ const labels={'store-settings':['Configuración de la tienda','Datos del negocio, comprobantes y Zelle'],'web-orders':['Pedidos web','Revisa pedidos y capturas de pago'],orders:['Pedidos por encargo','Compras de clientes, seguimiento de envíos y entregas'],accounts:['Cuentas por cobrar','Créditos y saldos de pedidos por encargo'],customers:['Clientes','Directorio de contactos de la tienda'],cash:['Caja','Cobros registrados por día y forma de pago'],billing:['Facturación','Comprobantes comerciales emitidos'],expenses:['Gastos','Registro de egresos del negocio'],payroll:['Pago de empleados','Sueldos, adelantos, bonos y comisiones'],reports:['Reportes y ganancias','Control financiero mensual'],ai:['Encarguito AI','Grupo interno y reportes automáticos'],home:['Resumen general','Control financiero de Tu Encarguito'],sales:['Ventas y gastos','Registro y seguimiento mensual'],pos:['Punto de venta','Registra productos y pagos recibidos'],stock:['Inventario','Catálogo y control de existencias'],chat:['Mensajes','Consultas de clientes'],team:['Equipo','Administra los accesos de tu tienda']}
  $('dashTitle').textContent=labels[k][0];$('dashSub').textContent=labels[k][1]
  $('shop').hidden=!['pos','stock'].includes(k)
  $('cats').hidden=$('shop').hidden
@@ -1194,12 +1215,13 @@ function salesTable(sales){
 }
 let dashboardSales=[]
 async function refreshFinance(){
- if(!owner||!['home','sales','expenses','reports'].includes(section))return
+ if(!owner||!['home','sales','expenses','reports','payroll'].includes(section))return
  const seq=++finSeq,k=section
  $('dashcontent').innerHTML='<div class="dsection">Cargando informe…</div>'
  try{
  const f=await api('finance?month='+encodeURIComponent(monthValue))
  if(seq!==finSeq||section!==k)return
+ if(k==='payroll')return employeePaymentPanel(f.payroll||[])
  dashboardSales=f.sales
  const sum=x=>f.days.reduce((n,d)=>n+Number(d[x]||0),0)
  const total=sum('amount'),qty=sum('qty'),incomplete=qty-sum('known'),profit=sum('profit'),expenses=f.expenses.reduce((n,e)=>n+e.amount,0)
@@ -1214,6 +1236,49 @@ async function refreshFinance(){
  $('dashcontent').innerHTML=cards+(incomplete?'<p class="dmuted" style="margin:10px 0">Faltan costos al momento de algunas ventas. Las ganancias pendientes no se presentan como cero.</p>':'')+(['home','reports'].includes(k)?charts:'')+expense+'<section class="dsection"><div class="row"><h2>Ventas recientes</h2>'+button('dashnav',k==='home'?'sales':'home',k==='home'?'Ver ventas':'Resumen','dashghost')+'</div>'+salesTable(f.sales)+'</section>'
  }catch(e){if(seq===finSeq)$('dashcontent').innerHTML='<div class="dsection">No se pudo cargar el informe. '+button('dashnav',k,'Reintentar','text')+'</div>'}
 }
+let monthlyStaffPayments=[]
+function employeePaymentPanel(list){
+ monthlyStaffPayments=list
+ const live=list.filter(x=>!x.voided_at),paid=live.reduce((n,x)=>n+x.amount,0)
+ const employees=new Set(live.map(x=>x.employee.toLocaleLowerCase('es'))).size
+ $('dashcontent').innerHTML='<div class="dcards">'+card('Pagado este mes',usd(paid),live.length+' pagos registrados',true)+card('Empleados pagados',String(employees),'En el mes seleccionado')+'</div>'+
+  '<section class="dsection payroll-panel"><div class="row between"><h2>Historial de pagos</h2>'+button('employee-payment','','Registrar pago','dashcta')+'</div><p class="dmuted">Los pagos se incluyen automáticamente en los gastos del negocio.</p>'+
+  '<div class="payroll-list">'+(list.map(x=>'<article class="payroll-entry"><div class="row between"><strong>'+esc(x.employee)+'</strong><b class="'+(x.voided_at?'payroll-void':'')+'">'+usd(x.amount)+'</b></div><p>'+esc(x.kind)+' · '+esc(x.method)+' · '+esc(x.day)+'</p><small>Período: '+esc(x.period)+(x.reference?' · Ref. '+esc(x.reference):'')+'</small><div class="row between">'+(x.voided_at?'<small class="payroll-void">Anulado: '+esc(x.void_reason)+'</small>':'<span class="payroll-paid">Pagado</span>'+button('employee-payment-void',x.id,'Anular registro','dashghost'))+'</div></article>').join('')||'<p class="dempty">No hay pagos registrados en este mes.</p>')+'</div></section>'
+}
+async function employeePaymentForm(){
+ if(!owner)return
+ const id=crypto.randomUUID(),today=localDay()
+ modal('Registrar pago de empleado','<form id="employeePaymentForm" class="stack"><label>Empleado<input name="employee" required maxlength="80" list="employeeNames" placeholder="Nombre del empleado"></label><datalist id="employeeNames"></datalist>'+
+  '<label>Concepto<select name="kind">'+['Sueldo','Adelanto','Bono','Comisión','Otro'].map(x=>'<option>'+x+'</option>').join('')+'</select></label>'+
+  '<div class="row payroll-dates"><label>Fecha del pago<input type="date" name="day" required max="'+today+'" value="'+today+'"></label><label>Período<input type="month" name="period" required value="'+today.slice(0,7)+'"></label></div>'+
+  '<label>Monto pagado (USD)<input name="amount" required type="number" min="0.01" max="999999.99" step=".01" inputmode="decimal"></label>'+
+  '<label>Forma de pago<select name="method">'+['Pago móvil','Zelle','Transferencia','Efectivo USD','Efectivo Bs','Punto de venta','Otro'].map(x=>'<option>'+esc(x)+'</option>').join('')+'</select></label><label>Referencia o nota (opcional)<input name="reference" maxlength="120" placeholder="Referencia de transferencia"></label>'+
+  '<small>Registra un pago que ya realizaste. Se descontará de las ganancias como gasto de personal.</small><button type="submit" class="dashcta">Guardar pago</button></form>')
+ const form=$('employeePaymentForm')
+ const names=new Set(monthlyStaffPayments.map(x=>x.employee))
+ api('team').then(team=>{if(!form.isConnected)return;for(const x of team)names.add(x.email);$('employeeNames').innerHTML=[...names].map(x=>'<option value="'+esc(x)+'"></option>').join('')}).catch(()=>{})
+ form.onsubmit=async e=>{
+  e.preventDefault();const data=Object.fromEntries(new FormData(form)),submit=e.submitter;submit.disabled=true
+  try{
+   await api('employee-payment',{...data,id,amount:Number(data.amount)})
+   if(form.isConnected)dlg.close()
+   monthValue=data.day.slice(0,7);$('dashMonth').value=monthValue
+   if(section==='payroll')await refreshFinance()
+   toast('Pago registrado en gastos.')
+  }catch(err){if(form.isConnected)$('error').textContent=err.message}
+  finally{submit.disabled=false}
+ }
+}
+function employeePaymentVoid(id){
+ const item=monthlyStaffPayments.find(x=>x.id===id&&!x.voided_at);if(!owner||!item)return
+ modal('Anular registro de pago','<p>'+esc(item.employee)+' · '+usd(item.amount)+'</p><p class="dmuted">Se corregirá el gasto y se conservará el registro de la anulación. Esto no devuelve dinero.</p><form id="voidEmployeePayment" class="stack"><label>Motivo<input name="reason" required maxlength="200"></label><button type="submit" class="dashcta">Confirmar anulación</button></form>')
+ $('voidEmployeePayment').onsubmit=async e=>{
+  e.preventDefault();const submit=e.submitter;submit.disabled=true
+  try{await api('employee-payment-void',{id,reason:new FormData(e.target).get('reason')});dlg.close();await refreshFinance();toast('Registro anulado.')}
+  catch(err){$('error').textContent=err.message;submit.disabled=false}
+ }
+}
+
 function expenseForm(){
  modal('Registrar gasto','<form id="expenseForm" class="stack"><label>Fecha<input name="day" type="date" required value="'+localDay()+'"></label><label>Concepto<input name="label" maxlength="100" required placeholder="Alquiler, transporte, servicios…"></label><label>Monto USD<input name="amount" required type="number" min="0.01" step=".01"></label><button class="btn">Guardar gasto</button></form>')
  $('expenseForm').onsubmit=async e=>{e.preventDefault();const a=Object.fromEntries(new FormData(e.target));try{await api('expense',{...a,amount:+a.amount});dlg.close();refreshFinance()}catch(err){$('error').textContent=err.message}}
