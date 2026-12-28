@@ -404,6 +404,7 @@ console.log('OK: 862 original photos, catalog thumbnails and links to full-resol
 
 const shop=async(path,{body,cookie,status=200}={})=>{
  const headers={'content-type':'application/json',origin:'https://test.invalid'}
+ if(body?.delivery)headers['CF-Connecting-IP']='192.0.2.29'
  if(cookie)headers.cookie=cookie
  const response=await worker.fetch(new Request('https://test.invalid/api/shop/'+path,{headers,method:body?'POST':'GET',body:JSON.stringify(body)}),env)
  assert.equal(response.status,status,path)
@@ -704,3 +705,16 @@ assert.ok(dashboard.includes('matches.slice(offset,offset+pageSize)')&&dashboard
 console.log('OK: welcome, menu, labels and paginated promotion selection')
 
 assert.ok(dashboard.includes('openingAdmin')&&landing.includes('PARA ELLAS')&&!landing.includes("Dulces','abrazos"))
+
+const destination={lat:9.32848,lng:-70.6199854,phone:'04120000000',address:'Dirección de prueba'}
+const checkoutItem=(await catalog()).find(x=>x.stock===null||x.stock>1)
+const value=Math.round((checkoutItem.promo??checkoutItem.p)*100)
+const delivered={id:crypto.randomUUID(),email:'test@example.invalid',name:'Entrega',method:'mobile',delivery:destination,lines:[{id:checkoutItem.id,q:1}],total:value+220,proof:png}
+await shop('order',{body:{...delivered,total:value},status:409})
+await shop('order',{body:{...delivered,proof:null},status:400})
+await shop('order',{body:delivered,status:201})
+await shop('order',{body:{...delivered,id:crypto.randomUUID(),delivery:{...destination,lat:9.293},method:'transferBs',total:value+150},status:201})
+const reviewed=(await (await shop('review',{cookie:testSession('test')})).json()).find(o=>o.id===delivered.id)
+assert.equal(JSON.parse(reviewed.items)[0].checkout.shipping.fee,220)
+assert.ok(reviewed.has_proof)
+console.log('OK: delivery minimum, server totals, proof checks and order review')
