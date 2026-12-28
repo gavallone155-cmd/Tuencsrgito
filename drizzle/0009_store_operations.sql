@@ -46,7 +46,7 @@ BEGIN
 END;
 
 ALTER TABLE auth_accounts ADD COLUMN must_change INTEGER NOT NULL DEFAULT 0;
-CREATE TABLE customer_push_devices (endpoint TEXT PRIMARY KEY, subscription TEXT NOT NULL, opt_out TEXT NOT NULL);
+CREATE TABLE customer_offer_devices (endpoint TEXT PRIMARY KEY, subscription TEXT NOT NULL, opt_out TEXT NOT NULL);
 CREATE TABLE customer_push_sent (campaign TEXT NOT NULL, endpoint TEXT NOT NULL, PRIMARY KEY(campaign,endpoint));
 CREATE TABLE staff_tasks (id TEXT PRIMARY KEY, assignee TEXT NOT NULL, title TEXT NOT NULL, due TEXT NOT NULL, complete INTEGER NOT NULL DEFAULT 0);
 ALTER TABLE sales ADD COLUMN correction_rev INTEGER NOT NULL DEFAULT 0;

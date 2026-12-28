@@ -51,7 +51,7 @@ async function storeOperations(request,env,url,staff,ctx){
    const team=owner?[...new Set([...ownEmails(env),...(await db.prepare('SELECT email FROM staff').all()).results.map(x=>x.email)])]:[]
    return json({tasks,team,viewer:email})
   }
-  if(path==='offers'&&owner)return json(await db.prepare('SELECT count(*) AS count FROM customer_push_devices').first())
+  if(path==='offers'&&owner)return json(await db.prepare('SELECT count(*) AS count FROM customer_offer_devices').first())
   if(path==='promotions'&&owner)return json({promotions:(await db.prepare('SELECT * FROM shop_promotions ORDER BY code').all()).results,delivery:await deliveryFee(db)})
   if(path==='wallet'&&owner){
    const q=(url.searchParams.get('q')||'').trim().slice(0,120)
@@ -66,10 +66,10 @@ async function storeOperations(request,env,url,staff,ctx){
  if(path==='offer-subscribe'||path==='offer-unsubscribe'){
   if(!validPushEndpoint(a.endpoint)||!/^[a-f0-9]{64}$/.test(a.optOut??''))return fail('Suscripción inválida.')
   const proof=await sha(a.optOut)
-  if(path==='offer-unsubscribe'){await db.prepare('DELETE FROM customer_push_devices WHERE endpoint=? AND opt_out=?').bind(a.endpoint,proof).run();return json({ok:true})}
+  if(path==='offer-unsubscribe'){await db.prepare('DELETE FROM customer_offer_devices WHERE endpoint=? AND opt_out=?').bind(a.endpoint,proof).run();return json({ok:true})}
   if(!validSubscription(a)||!await rateLimit(request,env,'offer-subscribe'))return fail('Revisa el permiso de notificaciones.')
   const sub={endpoint:a.endpoint,expirationTime:null,keys:{p256dh:a.keys.p256dh,auth:a.keys.auth}}
-  const saved=await db.prepare('INSERT INTO customer_push_devices VALUES(?,?,?) ON CONFLICT(endpoint) DO UPDATE SET subscription=excluded.subscription WHERE opt_out=excluded.opt_out').bind(a.endpoint,JSON.stringify(sub),proof).run()
+  const saved=await db.prepare('INSERT INTO customer_offer_devices VALUES(?,?,?) ON CONFLICT(endpoint) DO UPDATE SET subscription=excluded.subscription WHERE opt_out=excluded.opt_out').bind(a.endpoint,JSON.stringify(sub),proof).run()
   return saved.meta.changes?json({ok:true}):fail('Este dispositivo ya tiene otra suscripción.',409)
  }
  if(path==='task-done'&&teamRoles.includes(role)){
@@ -87,13 +87,13 @@ async function storeOperations(request,env,url,staff,ctx){
  if(path==='offers'){
   if(!operationsId(a.campaign)||!operationsText(a.title,60)||!a.title.trim()||!operationsText(a.body,150)||!a.body.trim()||typeof a.after!=='string'||a.after&&!validPushEndpoint(a.after))return fail('Revisa la oferta.')
   if(!a.after&&!await rateLimit(request,env,'start-offer',email))return fail('Espera antes de iniciar otra campaña.',429)
-  const {results}=await db.prepare('SELECT endpoint,subscription FROM customer_push_devices WHERE endpoint>? ORDER BY endpoint LIMIT 21').bind(a.after).all()
+  const {results}=await db.prepare('SELECT endpoint,subscription FROM customer_offer_devices WHERE endpoint>? ORDER BY endpoint LIMIT 21').bind(a.after).all()
   const page=results.slice(0,20),devices=[]
   for(const item of page){
    const r=await db.prepare('INSERT OR IGNORE INTO customer_push_sent VALUES(?,?)').bind(a.campaign,item.endpoint).run()
    if(r.meta.changes)devices.push(item)
   }
-  const sent=await sendWebPush(env,devices,{title:a.title.trim(),body:a.body.trim(),target:'/'},d=>db.prepare('DELETE FROM customer_push_devices WHERE endpoint=?').bind(d.endpoint).run(),86400)
+  const sent=await sendWebPush(env,devices,{title:a.title.trim(),body:a.body.trim(),target:'/'},d=>db.prepare('DELETE FROM customer_offer_devices WHERE endpoint=?').bind(d.endpoint).run(),86400)
   return json({sent,attempted:devices.length,next:results.length>20?page.at(-1).endpoint:null})
  }
  if(path==='delivery'){
