@@ -51,8 +51,8 @@ async function correctSale(db, input, email) {
   return saved ? json({ok:true}) : fail('La venta cambió. Abre de nuevo el comprobante para corregirla.',409);
 }
 
-const pickupMethods = ['Efectivo USD','Efectivo Bs','Pago móvil','Zelle','Transferencia','Punto de venta'];
-const paymentInBolivars = method => ['Efectivo Bs','Pago móvil','Punto de venta'].includes(method);
+const pickupMethods = ['Efectivo USD','Efectivo Bs','Pago móvil','Zelle','Transferencia','Transferencia Bs','Punto de venta'];
+const paymentInBolivars = method => ['Efectivo Bs','Pago móvil','Transferencia Bs','Punto de venta'].includes(method);
 
 async function confirmWebSale(db, input, seller) {
   const id = String(input.id || '');
@@ -63,7 +63,8 @@ async function confirmWebSale(db, input, seller) {
     return receipt?json({ok:true,saleId:id}):fail('Este pedido ya se confirmó en una versión anterior.',409);
   }
   if (order.status!=='pending') return fail('El pedido ya fue revisado.',409);
-  const method = order.method==='zelle' ? 'Zelle' : input.paymentMethod;
+  const meta=JSON.parse(order.items)[0]?.checkout, shipping=meta?.shipping
+  const method = order.method==='zelle'?'Zelle':meta?.method==='mobile'?'Pago móvil':meta?.method==='transferBs'?'Transferencia Bs':input.paymentMethod;
   if (!pickupMethods.includes(method)) return fail('Indica el método del cobro recibido.');
   const ves=paymentInBolivars(method),rate=ves?Number(input.rate):null;
   if (ves&&(!Number.isFinite(rate)||rate<=0||rate>1e9)) return fail('Indica la tasa usada para cobrar en bolívares.');
@@ -83,11 +84,12 @@ async function confirmWebSale(db, input, seller) {
     if(item.stock!==null)stockChanges.push(db.prepare('UPDATE products SET stock=CASE WHEN rev=? AND stock>=? THEN stock-? ELSE -1 END,rev=rev+1 WHERE id=? AND '+stillPending).bind(item.rev,line.q,line.q,item.id,id));
     else stockChanges.push(db.prepare('UPDATE products SET stock=-1 WHERE id=? AND stock IS NOT NULL AND '+stillPending).bind(item.id,id));
   }
+  total+=shipping?.fee||0
   if(total!==order.total_cents||!lines.length)return fail('Revisa los importes del pedido antes de confirmar.',409);
   const stamp=new Date().toISOString();
   const reference=typeof input.reference==='string'?input.reference.trim().slice(0,100):'';
-  const payment={currency:ves?'VES':'USD',rate,reference,received:null,change:null,amount:ves?Math.round(total*rate)/100:total/100,rateSource:ves?'manual':undefined,store:await storeProfile(db),channel:'web'};
-  const customer={name:order.name};
+  const payment={currency:ves?'VES':'USD',rate,reference,received:null,change:null,amount:ves?Math.round(total*rate)/100:total/100,rateSource:ves?'manual':undefined,store:await storeProfile(db),channel:'web',deliveryCents:shipping?.fee||0};
+  const customer={name:order.name,...(shipping?{address:shipping.address,phone:shipping.phone}:{})};
   const sale=db.prepare('INSERT INTO sales (id,created,items,total,method,seller,margin,customer_json,payment_json,subtotal,discount,credit_due) SELECT ?,?,?,?,?,?,?,?,?,?,0,NULL WHERE '+stillPending)
     .bind(id,stamp,JSON.stringify(lines),total/100,method,seller,completeMargin?margin/100:null,JSON.stringify(customer),JSON.stringify(payment),total/100,id);
   try{
