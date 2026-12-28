@@ -676,8 +676,13 @@ assert.ok(landing.includes("photo(x,'bag-photo',true)")&&landing.includes('img.b
 assert.ok(landing.includes('PARA TUS NIÑOS')&&landing.includes('Daniela Avallone')&&landing.includes('Ofertas destacadas'))
 
 assert.ok(landing.includes('.shelf-track:focus,.carousel:focus{outline:none!important}'))
-assert.ok(landing.includes('id="scanFrame"')&&landing.includes('aspect-ratio:16/9')&&landing.includes('scan-guide'))
-console.log('OK: mobile carousel focus and rectangular barcode camera frame')
+assert.ok(landing.includes('id="scanFrame"')&&landing.includes('aspect-ratio:4/3')&&landing.includes('scan-guide'))
+assert.ok(landing.includes("cameraScannerFields('Escanear código de barras')"))
+assert.ok(landing.includes("facingMode:{ideal:'environment'}"))
+assert.ok(landing.includes('Creado por Gennaro Avallone'))
+assert.ok(landing.includes('https://www.instagram.com/tuencarguitousa.valera/'))
+assert.ok(landing.includes('Hola, soy '))
+console.log('OK: camera in product editor, mobile scan guide, footer credit and social links')
 
 const payDate=new Date(Date.now()-14400000).toISOString().slice(0,10)
 const payrollInput={id:crypto.randomUUID(),employee:'Empleado de prueba',kind:'Sueldo',day:payDate,period:payDate.slice(0,7),amount:50,method:'Transferencia',reference:'PRUEBA'}

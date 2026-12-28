@@ -42,7 +42,8 @@ function edit(item) {
     '<label>Categoría<select name="c">'+categories.slice(1).map(c=>'<option '+(c===x.c?'selected':'')+'>'+c+'</option>').join('')+'</select></label>'+
     '<div class="editor-pair">'+field('p','Precio USD','number','step=".01" min=".01" inputmode="decimal" required')+
     field('stock','Existencias','number','step="1" min="0" max="100000" inputmode="numeric" placeholder="Por confirmar"')+'</div>'+
-    field('barcode','Código de barras','text','maxlength="64" autocomplete="off" autocapitalize="characters"')+
+    '<section class="editor-barcode">'+field('barcode','Código de barras','text','maxlength="64" autocomplete="off" autocapitalize="characters"')+
+    cameraScannerFields('Escanear código de barras')+'</section>'+
     '<p id="effectivePrice" class="price-preview" aria-live="polite"></p>'+
     '<details class="editor-options" '+(x.promo?'open':'')+'><summary>Costo, oferta y enlace de foto</summary>'+
     '<div class="editor-pair">'+field('cost','Costo privado USD','number','step=".01" min="0" inputmode="decimal"')+
@@ -53,6 +54,20 @@ function edit(item) {
   const form=$('editor'), preview=$('editorPreview'), empty=$('editorPhotoEmpty'), resetPhoto=$('editorPhotoReset');
   const photoStatus=$('editorPhotoStatus'), submit=form.querySelector('button[type=submit]');
   const initial=x.img||'';
+  const barcode=form.elements.barcode;
+  barcode.addEventListener('keydown',event=>{if(event.key==='Enter')event.preventDefault()});
+  bindCamera((code,close)=>{
+    const value=code.trim();
+    if(!/^[A-Z0-9._-]{3,64}$/i.test(value))return;
+    const existing=findCode(value);
+    close();
+    if(existing&&existing.id!==item?.id){
+      $('scanStatus').textContent='Este código ya pertenece a '+existing.n+'.';
+      return;
+    }
+    barcode.value=value;
+    $('scanStatus').textContent='Código capturado. Guarda el producto para conservarlo.';
+  });
   function displayPrice(){
     const p=Number(form.elements.p.value),promo=Number(form.elements.promo.value);
     const invalid=promo>0&&promo>=p;

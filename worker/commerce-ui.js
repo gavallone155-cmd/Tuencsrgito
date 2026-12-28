@@ -240,21 +240,67 @@ function stopScan(){
  scanRun++;scanReader?.reset();scanReader=null
 }
 dlg.addEventListener('close',stopScan)
+function cameraScannerFields(label='Usar cámara'){
+ return '<button type="button" id="scanCamera" class="dashghost">'+label+'</button><div id="scanFrame" class="scan-frame" hidden><video id="scanVideo" playsinline muted aria-hidden="true"></video><div class="scan-guide" aria-hidden="true"></div><span class="scan-hint">Centra las barras en el recuadro</span></div><small id="scanStatus" aria-live="polite"></small>'
+}
 function scannerFields(){
- return '<div class="row scan-fields"><input id="scanValue" aria-label="Código de barras" placeholder="Escanea o escribe el código" autocomplete="off"><button type="button" id="scanApply" class="dashghost">Agregar</button><button type="button" id="scanCamera" class="dashghost">Usar cámara</button></div><div id="scanFrame" class="scan-frame" hidden><video id="scanVideo" playsinline muted></video><div class="scan-guide" aria-hidden="true"></div></div><small id="scanStatus" aria-live="polite"></small><div id="claimBarcode" hidden></div>'
+ return '<div class="row scan-fields"><input id="scanValue" aria-label="Código de barras" placeholder="Escanea o escribe el código" autocomplete="off"><button type="button" id="scanApply" class="dashghost">Agregar</button></div>'+cameraScannerFields()+'<div id="claimBarcode" hidden></div>'
 }
 let scannerLibrary
+function bindCamera(accept){
+ const camera=$('scanCamera'),video=$('scanVideo'),frame=$('scanFrame'),status=$('scanStatus')
+ const label=camera.textContent
+ function close(){
+  stopScan();frame.hidden=true;camera.textContent=label
+ }
+ camera.onclick=async()=>{
+  if(!frame.hidden){close();status.textContent='';return}
+  const run=++scanRun
+  camera.disabled=true
+  frame.hidden=false
+  camera.textContent='Cerrar cámara'
+  status.textContent='Abriendo la cámara trasera…'
+  try{
+   if(!window.ZXing){
+    await (scannerLibrary??=new Promise((resolve,reject)=>{
+     const script=document.createElement('script')
+     script.src='/scanner.js?v=1'
+     script.onload=resolve;script.onerror=reject;document.head.append(script)
+    }).catch(error=>{scannerLibrary=null;throw error}))
+   }
+   if(run!==scanRun||!video.isConnected)return
+   const formats=['EAN_13','EAN_8','UPC_A','UPC_E','CODE_128','CODE_39','ITF'].map(key=>ZXing.BarcodeFormat[key])
+   const reader=scanReader=new ZXing.BrowserMultiFormatReader(new Map([[ZXing.DecodeHintType.POSSIBLE_FORMATS,formats]]))
+   let visibleCode='',lastSeen=0
+   await reader.decodeFromConstraints({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}},video,result=>{
+    if(run!==scanRun||!result)return
+    const code=result.getText(),now=Date.now()
+    const isNew=code!==visibleCode||now-lastSeen>1800
+    visibleCode=code;lastSeen=now
+    if(isNew)accept(code,close)
+   })
+   if(run!==scanRun||!video.isConnected)reader.reset()
+   else if(status.textContent==='Abriendo la cámara trasera…')status.textContent=''
+  }catch(error){
+   if(run===scanRun){
+    close()
+    status.textContent=error.name==='NotAllowedError'?'Permite el acceso a la cámara en el navegador o escribe el código.':'Cámara no disponible. Puedes escribir el código o usar un lector.'
+   }
+  }finally{camera.disabled=false}
+ }
+}
 function bindScanner(accept,success='agregado.') {
- const input=$('scanValue'),status=$('scanStatus'),video=$('scanVideo'),frame=$('scanFrame'),camera=$('scanCamera')
+ const input=$('scanValue'),status=$('scanStatus')
  const claim=$('claimBarcode')
- const submit=value=>{
+ const submit=(value,closeCamera)=>{
   const item=findCode(value)
   claim.hidden=true
   if(!item){
    const barcode=scannedKey(value)
    status.textContent='Código sin asignar.'
    if(!['owner','manager'].includes(role)||!/^[A-Z0-9._-]{3,64}$/.test(barcode))return
-   stopScan();frame.hidden=true;camera.textContent='Usar cámara'
+   if(closeCamera)closeCamera()
+   else if(!$('scanFrame').hidden)$('scanCamera').click()
    claim.hidden=false
    claim.innerHTML='<div class="stack"><label>Buscar el producto y la talla del empaque<input id="claimSearch" type="search"></label><label>Producto<select id="claimItem"></select></label><button type="button" class="dashcta" id="claimSave">Vincular código '+esc(barcode)+'</button></div>'
    const draw=()=>{
@@ -273,34 +319,11 @@ function bindScanner(accept,success='agregado.') {
    draw();$('claimSearch').focus();return
   }
   const accepted=accept(item)
-  if(status.isConnected){status.textContent=accepted?item.n+' '+success:'Revisa las existencias.';input.value='';input.focus()}
+  if(status.isConnected){status.textContent=accepted?item.n+' '+success:'Revisa las existencias.';input.value='';if(!closeCamera)input.focus()}
  }
  input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();submit(input.value)}}
  $('scanApply').onclick=()=>submit(input.value)
- camera.onclick=async()=>{
-  if(scanReader){stopScan();frame.hidden=true;camera.textContent='Usar cámara';return}
-  const run=++scanRun
-  camera.disabled=true
-  try{
-   if(!window.ZXing){
-    await (scannerLibrary??=new Promise((resolve,reject)=>{const script=document.createElement('script')
-     script.src='/scanner.js?v=1'
-     script.onload=resolve;script.onerror=reject;document.head.append(script)
-    }).catch(error=>{scannerLibrary=null;throw error}))
-   }
-   if(run!==scanRun||!video.isConnected)return
-   const reader=scanReader=new ZXing.BrowserMultiFormatReader()
-   frame.hidden=false;camera.textContent='Apagar cámara'
-   let previous='',at=0
-   await reader.decodeFromConstraints({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}},video,result=>{
-    if(run!==scanRun||!result)return
-    const code=result.getText(),now=Date.now()
-    if(code!==previous||now-at>2400){previous=code;at=now;submit(code)}
-   })
-   if(run!==scanRun||!video.isConnected)reader.reset()
-  }catch{if(run===scanRun){stopScan();frame.hidden=true;camera.textContent='Usar cámara';status.textContent='Cámara no disponible. Escribe el código o conecta un lector de barras.'}}
-  finally{camera.disabled=false}
- }
+ bindCamera(submit)
 }
 
 function scanPOS(){
