@@ -18,6 +18,7 @@ const studioFrames={
 }
 
 function productArtwork(x,context="grid"){
+ if(!admin&&statuses['Sin foto'](x))return '<span class="requestPhoto">'+ico('chat')+'Pedir foto</span>'
  const frame=studioFrames[x.id]
  if(!frame||x.img!=='/foto/'+x.id)return context==="hero"?photo(x,'heroStill',true):photo(x,'catalogPhoto')
  const [left,top,view,path]=frame,clipId='itemFrame-'+context+'-'+x.id
@@ -78,27 +79,111 @@ async function proofData(file){
  }finally{image.close()}
 }
 
+function shopPin(p){
+ return p&&Number.isFinite(p.lat)&&Number.isFinite(p.lng)&&Math.abs(p.lat)<=85&&Math.abs(p.lng)<=180?{lat:p.lat,lng:p.lng}:null
+}
+function deliveryPrice(origin,dest){
+ if(!origin||!dest)return null
+ const r=Math.PI/180, a=Math.sin((dest.lat-origin.lat)*r/2)**2+Math.cos(origin.lat*r)*Math.cos(dest.lat*r)*Math.sin((dest.lng-origin.lng)*r/2)**2
+ const km=12742*Math.asin(Math.sqrt(Math.min(1,a)))
+ return {km:+km.toFixed(2),fee:Math.max(150,Math.round(55*km))}
+}
+function pinMap(host,initial,origin,update){
+ let center=initial||origin||{lat:9.32,lng:-70.61},zoom=initial||origin?16:13,selected=initial
+ host.innerHTML='<button class="btn light" type="button" data-gps>Usar mi ubicación actual</button><small>También puedes tocar el mapa para fijar el punto. Usa + para acercarte.</small><div class="pinMap"><div class="pinTiles"></div><div class="pinZoom"><button type="button" aria-label="Acercar">+</button><button type="button" aria-label="Alejar">−</button></div><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></div><small role="status" class="pinStatus"></small>'
+ const tiles=host.querySelector('.pinTiles'),status=host.querySelector('.pinStatus'),gps=host.querySelector('[data-gps]')
+ const scale=()=>256*2**zoom
+ const project=p=>[(p.lng+180)/360*scale(),(1-Math.asinh(Math.tan(p.lat*Math.PI/180))/Math.PI)/2*scale()]
+ function draw(){
+  const [cx,cy]=project(center),w=tiles.clientWidth,h=tiles.clientHeight
+  if(!w)return
+  let html=''
+  for(let x=Math.floor((cx-w/2)/256);x<=(cx+w/2)/256;x++)for(let y=Math.floor((cy-h/2)/256);y<=(cy+h/2)/256;y++){
+   html+='<img alt="" referrerpolicy="origin" draggable="false" style="left:'+Math.round(x*256-cx+w/2)+'px;top:'+Math.round(y*256-cy+h/2)+'px" src="https://tile.openstreetmap.org/'+zoom+'/'+x+'/'+y+'.png">'
+  }
+  tiles.innerHTML=html+(selected?'<b aria-label="Ubicación seleccionada"></b>':'')
+  for(const im of tiles.querySelectorAll('img'))im.onerror=()=>{status.textContent='Mapa sin conexión. Puedes usar el GPS y escribir la dirección.'}
+ }
+ function setPoint(lat,lng){
+  center=selected={lat:+lat.toFixed(6),lng:+lng.toFixed(6)}
+  status.textContent='Punto marcado · '+selected.lat+', '+selected.lng
+  draw();update(selected)
+ }
+ tiles.onclick=e=>{
+  const b=tiles.getBoundingClientRect(),[x,y]=project(center)
+  setPoint(Math.atan(Math.sinh(Math.PI*(1-2*(y+e.clientY-b.top-b.height/2)/scale())))*180/Math.PI,(x+e.clientX-b.left-b.width/2)/scale()*360-180)
+ }
+ host.querySelectorAll('.pinZoom button').forEach((b,i)=>b.onclick=()=>{zoom=Math.min(19,Math.max(10,zoom+(i?-1:1)));draw()})
+ gps.onclick=()=>{
+  if(!navigator.geolocation){status.textContent='Marca el punto en el mapa.';return}
+  gps.disabled=true;status.textContent='Buscando tu ubicación…'
+  navigator.geolocation.getCurrentPosition(p=>{gps.disabled=false;zoom=17;setPoint(p.coords.latitude,p.coords.longitude)},()=>{gps.disabled=false;status.textContent='No pudimos acceder al GPS. Toca el mapa para marcar el punto.'},{enableHighAccuracy:true,timeout:12000,maximumAge:0})
+ }
+ if(initial)status.textContent='Punto guardado · '+initial.lat+', '+initial.lng
+ requestAnimationFrame(draw)
+ const observer=new ResizeObserver(()=>{if(!host.isConnected)observer.disconnect();else draw()})
+ observer.observe(tiles)
+}
 async function shopCheckout(){
  if(!entries().length)return showBag()
- const [{customer},config]=await Promise.all([api('shop/account'),api('shop/config')]);shopAccount=customer
+ modal('Finalizar pedido','<p id="checkoutWait">Preparando tu pedido…</p>'+button('bag','','Volver a la bolsa','text'))
+ const wait=$('checkoutWait')
+ let config,customer
+ try{[{customer},config]=await Promise.race([Promise.all([api('shop/account'),api('shop/config')]),new Promise((_,reject)=>setTimeout(()=>reject(Error('Revisa la conexión e intenta de nuevo.')),12000))])}
+ catch(e){if(wait.isConnected)wait.textContent=e.message;return}
+ if(!wait.isConnected||!dlg.open)return
+ shopAccount=customer
  webOrderId??=crypto.randomUUID()
- modal('Finalizar pedido','<p><b>Total '+usd(total())+'</b> · Retiro en C.C. Lameda, local 10</p><form class="stack" id="webCheckout">'+(customer?'<p>'+esc(customer.first_name+' '+customer.last_name)+'</p>':'<label>Nombre y apellido<input name="name" autocomplete="name" required maxlength="141"></label><label>Correo<input name="email" type="email" required autocomplete="email" maxlength="180"></label>')+'<label>Cómo quieres pagar<select name="method"><option value="store">Pagar en tienda al retirar</option><option value="zelle">Zelle · adjuntar captura</option></select></label><div id="zelleProof" hidden><p>'+ (config.zelle?'Zelle de Tu Encarguito: <b>'+esc(config.zelle)+'</b>':'Si ya tienes los datos de Zelle de Tu Encarguito, puedes adjuntar tu captura. Para pedir los datos, contacta con la tienda antes de transferir.')+'</p><label>Captura del pago<input type="file" name="proof" accept="image/jpeg,image/png,image/webp"></label></div><button class="btn red">Enviar pedido</button></form>'+button('bag','','Volver a la bolsa','text'))
- const form=$('webCheckout'),method=form.elements.method,upload=form.elements.proof
- method.onchange=()=>{$('zelleProof').hidden=method.value!=='zelle';upload.required=method.value==='zelle'}
- form.onsubmit=async e=>{e.preventDefault();e.submitter.disabled=true
+ const shipping=!!delivery
+ modal('Finalizar pedido','<form id="webCheckout">'+(customer?'<p>'+esc(customer.first_name+' '+customer.last_name)+'</p>':'<label>Nombre y apellido<input name="name" autocomplete="name" required maxlength="141"></label><label>Correo<input name="email" type="email" required autocomplete="email" maxlength="180"></label>')+
+ (shipping?'<h3>Delivery a domicilio</h3><label>Teléfono o WhatsApp<input name="phone" type="tel" autocomplete="tel" required maxlength="30" minlength="7"></label><label>Dirección y punto de referencia<textarea name="address" required minlength="5" maxlength="300" rows="2" placeholder="Sector, calle, casa o edificio"></textarea></label><div class="pinBox" id="destinationMap"></div><small>Desde Las Acacias · $0,55 por km en línea recta, mínimo $1,50. La tienda confirma la cobertura antes del despacho.</small>':'<p>Retiro en C.C. Lameda, local 10</p>')+
+ '<div id="paySummary" aria-live="polite"></div><label>Cómo quieres pagar<select name="method"><option value="store">'+(shipping?'Coordinar pago con la tienda':'Pagar en tienda al retirar')+'</option><option value="mobile">Pago móvil en Bs.</option><option value="transferBs">Transferencia en Bs.</option><option value="zelle">Zelle</option></select></label><div id="zelleProof" hidden><p id="paymentInfo"></p><p id="rateInfo"></p><label>Adjuntar captura del pago<input type="file" name="proof" accept="image/jpeg,image/png,image/webp"></label><small>La tienda verificará el abono antes de confirmar.</small></div><button class="btn red" type="submit">Enviar pedido</button></form>'+button('bag','','Volver a la bolsa','text'))
+ const form=$('webCheckout'),method=form.elements.method,upload=form.elements.proof,submit=form.querySelector('button')
+ let point=null,fee=0,km=0,quote=null,finalCents=0
+ function summarize(){
+  const base=Math.round(total()*100)
+  finalCents=base+fee
+  $('paySummary').innerHTML='Productos · '+usd(base/100)+(shipping?(point?'<br>Delivery · '+km.toFixed(2)+' km · '+usd(fee/100):'<br>Marca el destino para calcular el envío.'):'')+(!shipping||point?'<br><b>Total '+usd(finalCents/100)+'</b>':'')
+  const bs=['mobile','transferBs'].includes(method.value)
+  $('rateInfo').textContent=!bs?'':shipping&&!point?'Selecciona tu ubicación antes de pagar.':quote?.rate?'Bs. '+(finalCents*quote.rate/100).toFixed(2)+' · BCV '+quote.date+' · '+quote.rate+' Bs./USD':'Confirma el monto en bolívares con la tienda antes de transferir.'
+ }
+ if(shipping)pinMap($('destinationMap'),null,config.origin,p=>{
+  point=p
+  const calc=deliveryPrice(config.origin,p)
+  fee=calc.fee;km=calc.km;summarize()
+ })
+ method.onchange=()=>{
+  const pay=method.value!=='store'
+  $('zelleProof').hidden=!pay;upload.required=pay;upload.value=''
+  $('paymentInfo').textContent=(method.value==='zelle'?config.zelle:config.ves)||'Pide los datos de pago a la tienda por WhatsApp antes de transferir.'
+  summarize()
+  if(pay&&!quote&&method.value!=='zelle')api('shop/quote').then(q=>{if(form.isConnected){quote=q;summarize()}}).catch(()=>{})
+ }
+ summarize()
+ form.onsubmit=async e=>{
+  e.preventDefault()
+  if(submit.disabled)return
+  if(shipping&&!point){$('error').textContent='Marca el destino o usa tu ubicación.';$('destinationMap').scrollIntoView({block:'center'});$('destinationMap').querySelector('.pinStatus').textContent=$('error').textContent;return}
+  const values=new FormData(form),mode=values.get('method')
+  const data={id:webOrderId,name:values.get('name'),email:values.get('email'),method:mode,total:finalCents,delivery:shipping?{...point,address:values.get('address'),phone:values.get('phone')}:null,lines:entries().map(({id,q})=>({id,q}))}
+  submit.disabled=true;submit.textContent='Enviando…'
   try{
-   const values=new FormData(form),method=values.get('method')
-   const order=await api('shop/order',{id:webOrderId,name:values.get('name'),email:values.get('email'),method,total:Math.round(total()*100),lines:entries().map(({id,q})=>({id,q})),proof:method==='zelle'?await proofData(upload.files[0]):null})
-   bag={};webOrderId=null;counter()
-   modal('Pedido recibido','<p>Referencia <b>'+esc(order.id.slice(0,8).toUpperCase())+'</b></p><p>'+ (method==='zelle'?'Tu pago quedó pendiente de revisión.':'La tienda revisará el pedido. Paga cuando retires en el local.')+'</p>'+button('close','','Entendido','btn red'))
-  }catch(err){$('error').textContent=err.message;e.submitter.disabled=false}
+   if(mode!=='store')data.proof=await proofData(upload.files[0])
+   const order=await api('shop/order',data)
+   bag={};webOrderId=null;counter();delivery=0
+   modal('Pedido recibido','<p>Referencia <b>'+esc(order.id.slice(0,8).toUpperCase())+'</b> · '+usd(order.total/100)+'</p><p>'+(shipping?'La tienda confirmará el delivery contigo. ':'Retiro en el local. ')+(mode!=='store'?'Captura recibida. Pago pendiente de verificación.':'Pedido pendiente de confirmación.')+'</p>'+button('close','','Entendido','btn red'))
+  }catch(err){if(form.isConnected){$('error').textContent=err.message;$('error').scrollIntoView({block:'nearest'});submit.disabled=false;submit.textContent='Enviar pedido'}}
  }
 }
-
+function fulfillment(order){
+ const info=JSON.parse(order.items)[0]?.checkout,d=info?.shipping
+ const pay=({mobile:'Pago móvil en Bs.',transferBs:'Transferencia en Bs.',zelle:'Zelle'})[info?.method||order.method]||(d?'Pago por coordinar':'Pago en tienda')
+ return pay+(d?'<p><b>Delivery · '+d.km+' km · '+usd(d.fee/100)+'</b><br>'+esc(d.address)+'<br>'+esc(d.phone)+' · <a href="https://www.google.com/maps/search/?api=1&amp;query='+encodeURIComponent(d.lat+','+d.lng)+'" target="_blank" rel="noopener">Ver destino</a></p>':' · Retiro en tienda')
+}
 let webOrders=[]
 function shopOrdersHTML(orders,review){
  const labels={pending:'Pendiente de revisión',confirmed:'Confirmado',rejected:'Rechazado',cancelled:'Anulado'}
- return orders.length?orders.map(order=>'<article class="web-order"><div class="row between"><b>'+esc(order.id.slice(0,8).toUpperCase())+' · '+usd(order.total_cents/100)+'</b><span>'+esc(labels[order.status])+'</span></div><small>'+esc(fmtDate(order.created))+' · '+(order.method==='zelle'?'Zelle':'Pago en tienda')+'</small>'+(review?'<p>'+esc(order.name)+' · '+esc(order.email)+'</p>':'')+'<ul>'+JSON.parse(order.items).map(line=>'<li>'+line.q+' × '+esc(line.name)+'</li>').join('')+'</ul>'+(review&&order.has_proof?'<a href="/api/shop/proof?id='+encodeURIComponent(order.id)+'" target="_blank" rel="noopener">Ver captura privada</a>':'')+(review&&order.status==='pending'?'<div class="row">'+button('web-confirm',order.id,order.method==='zelle'?'Confirmar pago':'Registrar cobro','dashcta')+button('web-reject',order.id,'Rechazar','dashghost')+'</div>':'')+(review&&order.has_sale?'<div class="row">'+button('receipt',order.id,'Ver comprobante','dashghost')+'</div>':'')+'</article>').join(''):'<p>Aún no hay pedidos.</p>'
+ return orders.length?orders.map(order=>'<article class="web-order"><div class="row between"><b>'+esc(order.id.slice(0,8).toUpperCase())+' · '+usd(order.total_cents/100)+'</b><span>'+esc(labels[order.status])+'</span></div><small>'+esc(fmtDate(order.created))+' · '+fulfillment(order)+'</small>'+(review?'<p>'+esc(order.name)+' · '+esc(order.email)+'</p>':'')+'<ul>'+JSON.parse(order.items).map(line=>'<li>'+line.q+' × '+esc(line.name)+'</li>').join('')+'</ul>'+(review&&order.has_proof?'<a href="/api/shop/proof?id='+encodeURIComponent(order.id)+'" target="_blank" rel="noopener">Ver captura privada</a>':'')+(review&&order.status==='pending'?'<div class="row">'+button('web-confirm',order.id,order.has_proof?'Confirmar pago':'Registrar cobro','dashcta')+button('web-reject',order.id,'Rechazar','dashghost')+'</div>':'')+(review&&order.has_sale?'<div class="row">'+button('receipt',order.id,'Ver comprobante','dashghost')+'</div>':'')+'</article>').join(''):'<p>Aún no hay pedidos.</p>'
 }
 async function onlineOrders(){
  $('dashcontent').innerHTML='<section class="dsection">Cargando pedidos…</section>'
@@ -106,7 +191,7 @@ async function onlineOrders(){
   const rows=await api('shop/review')
   if(section!=='web-orders')return
   webOrders=rows
-  $('dashcontent').innerHTML='<section class="dsection"><div class="row">'+button('dashnav','store-settings','Configurar Zelle','dashghost')+'</div>'+shopOrdersHTML(rows,true)+'</section>'
+  $('dashcontent').innerHTML='<section class="dsection"><div class="row">'+button('dashnav','store-settings','Configurar pagos y delivery','dashghost')+'</div>'+shopOrdersHTML(rows,true)+'</section>'
  }
  catch(err){if(section==='web-orders')$('dashcontent').textContent=err.message}
 }
@@ -114,14 +199,14 @@ async function onlineOrders(){
 function confirmOnlineOrder(id){
  const order=webOrders.find(order=>order.id===id)
  if(!order||order.status!=='pending')return
- const zelle=order.method==='zelle'
- const methods=['Efectivo USD','Efectivo Bs','Pago móvil','Zelle','Transferencia','Punto de venta']
+ const zelle=order.method==='zelle',meta=JSON.parse(order.items)[0]?.checkout
+ const methods=['Efectivo USD','Efectivo Bs','Pago móvil','Zelle','Transferencia','Transferencia Bs','Punto de venta']
  const select='<label>Método de pago<select name="paymentMethod" required><option value="">Selecciona cómo cobraste</option>'+methods.map(method=>'<option>'+esc(method)+'</option>').join('')+'</select></label>'
- modal('Confirmar cobro','<form id="webPayment" class="stack"><p>Total <b>'+usd(order.total_cents/100)+'</b></p><p>'+(zelle?'Confirma después de comprobar el abono por Zelle.':'Registra el cobro cuando hayas recibido el pago en tienda.')+'</p>'+(zelle?'':select)+'<div id="webPayRate" hidden><label>Tasa Bs. por USD usada en el cobro<input name="rate" type="number" min="0.000001" step="any" inputmode="decimal" disabled></label><small id="webRateStatus" aria-live="polite"></small></div><label>Referencia de pago (opcional)<input name="reference" maxlength="100"></label><button class="dashcta">Registrar venta y emitir comprobante</button></form>')
+ modal('Confirmar cobro','<form id="webPayment" class="stack"><p>Total <b>'+usd(order.total_cents/100)+'</b></p><p>'+(zelle?'Confirma después de comprobar el abono por Zelle.':'Verifica el abono y la tasa antes de registrar el cobro.')+'</p>'+(zelle?'':select)+'<div id="webPayRate" hidden><label>Tasa Bs. por USD usada en el cobro<input name="rate" type="number" min="0.000001" step="any" inputmode="decimal" disabled></label><small id="webRateStatus" aria-live="polite"></small></div><label>Referencia de pago (opcional)<input name="reference" maxlength="100"></label><button class="dashcta">Registrar venta y emitir comprobante</button></form>')
  const form=$('webPayment'),rate=form.elements.rate,method=form.elements.paymentMethod
  let rateRequest=0
  if(method)method.onchange=async()=>{
-  const bolivars=['Efectivo Bs','Pago móvil','Punto de venta'].includes(method.value)
+  const bolivars=['Efectivo Bs','Pago móvil','Transferencia Bs','Punto de venta'].includes(method.value)
   const request=++rateRequest
   $('webPayRate').hidden=!bolivars
   rate.disabled=!bolivars
@@ -138,6 +223,7 @@ function confirmOnlineOrder(id){
    if(request===rateRequest&&form.isConnected)status.textContent='Escribe la tasa usada para el cobro.'
   }
  }
+ if(method&&['mobile','transferBs'].includes(meta?.method)){method.value=meta.method==='mobile'?'Pago móvil':'Transferencia Bs';method.disabled=true;method.onchange()}
  form.onsubmit=async event=>{
   event.preventDefault()
   const submit=event.submitter
@@ -271,7 +357,7 @@ function printLabels(items){
 async function storeSettingsPage(){
  $('dashcontent').innerHTML='<section class="dsection">Cargando configuración…</section>'
  try{
-  const {profile,zelle}=await api('shop/store-profile')
+  const {profile,zelle,baseOrigin}=await api('shop/store-profile')
   if(section!=='store-settings')return
   const field=(key,label,value,attrs='')=>'<label>'+label+'<input name="'+key+'" value="'+esc(value)+'" '+attrs+'></label>'
   $('dashcontent').innerHTML='<section class="dsection"><form id="storeProfileForm" class="form-grid"><h2 class="full">Datos del negocio</h2>'+
@@ -281,9 +367,12 @@ async function storeSettingsPage(){
    field('phone','Teléfono',profile.phone,'type="tel" maxlength="36"')+
    field('email','Correo de contacto',profile.email,'type="email" maxlength="180"')+
    field('address','Dirección comercial',profile.address,'maxlength="250"')+
-   '<p class="full">Estos datos aparecen en los nuevos comprobantes comerciales.</p><h2 class="full">Pago por Zelle</h2>'+
+   '<p class="full">Estos datos aparecen en los nuevos comprobantes comerciales.</p><h2 class="full">Pagos y delivery</h2>'+
+   field('ves','Datos públicos para Pago móvil o transferencia en Bs.',profile.deliverySettings?.ves||'','maxlength="240"')+
+   '<section class="full"><h3>Salida del delivery</h3><p>Marca el local en el mapa y guarda la configuración.</p><input name="origin" type="hidden"><div class="pinBox" id="originMap"></div></section>'+
    field('zelle','Nombre y correo o teléfono de Zelle',zelle,'maxlength="180"')+
    '<p class="full">El cliente verá estos datos al elegir Zelle.</p><button class="dashcta full" type="submit">Guardar configuración</button><p id="profileStatus" class="full" role="status"></p></form></section>'
+  pinMap($('originMap'),profile.deliverySettings?.origin||baseOrigin,null,p=>$('storeProfileForm').elements.origin.value=JSON.stringify(p))
   $('storeProfileForm').onsubmit=async event=>{
    event.preventDefault()
    const submit=event.submitter,form=event.currentTarget,status=$('profileStatus')
