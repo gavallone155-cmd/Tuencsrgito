@@ -225,7 +225,8 @@ const storeHandler={async fetch(request,env,ctx){
    const methods=await rows("SELECT method,count(*) AS qty,sum(total) AS amount FROM active_sales WHERE strftime('%Y-%m',created,'-4 hours')=? GROUP BY method ORDER BY amount DESC",month)
    const expenses=await rows("SELECT * FROM expenses WHERE substr(day,1,7)=? ORDER BY day DESC,id",month)
    const sales=await rows("SELECT id,created,total,method,seller,margin,items FROM active_sales WHERE strftime('%Y-%m',created,'-4 hours')=? ORDER BY created DESC LIMIT 100",month)
-   return json({days:data,methods,expenses,sales})
+   const payroll=await rows("SELECT id,employee,kind,day,period,amount,method,reference,voided_at,void_reason FROM employee_payments WHERE substr(day,1,7)=? ORDER BY day DESC,created_at DESC",month)
+   return json({days:data,methods,expenses,sales,payroll})
   }
   if(path==='/api/report'&&owner){
    const period=url.searchParams.get('month')||''
@@ -338,6 +339,33 @@ const storeHandler={async fetch(request,env,ctx){
   if(a.role==='remove')await db.batch([db.prepare('DELETE FROM staff WHERE email=?').bind(who),db.prepare('DELETE FROM auth_sessions WHERE email=?').bind(who),db.prepare('DELETE FROM auth_invites WHERE email=?').bind(who),db.prepare('DELETE FROM auth_backup_codes WHERE email=?').bind(who),db.prepare('DELETE FROM auth_accounts WHERE email=?').bind(who)])
   else if(['manager','cashier'].includes(a.role))await db.prepare('INSERT INTO staff VALUES(?,?) ON CONFLICT(email) DO UPDATE SET role=excluded.role').bind(who,a.role).run()
   else return fail()
+  return json({ok:true})
+ }
+ if(path==='/api/employee-payment'&&owner){
+  const {id,day,period,amount,kind,method}=a
+  const employee=typeof a.employee==='string'?a.employee.trim():''
+  const reference=typeof a.reference==='string'?a.reference.trim():''
+  if(typeof id!=='string'||!(/^[a-f0-9-]{36}$/i.test(id))||!employee||employee.length>80||!validDay(day)||day>campaignDay()||typeof period!=='string'||!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)||!validPrice(amount)||!['Sueldo','Adelanto','Bono','Comisión','Otro'].includes(kind)||!paymentMethods.includes(method)||reference.length>120)return fail('Completa los datos del pago y revisa la fecha y el monto.')
+  const old=await db.prepare('SELECT * FROM employee_payments WHERE id=?').bind(id).first()
+  if(old){
+   if(old.employee!==employee||old.day!==day||old.period!==period||old.amount!==amount||old.kind!==kind||old.method!==method||old.reference!==reference)return fail('El registro ya existe con otros datos.',409)
+   return json({ok:true})
+  }
+  await db.batch([
+   db.prepare('INSERT OR IGNORE INTO employee_payments(id,employee,kind,day,period,amount,method,reference,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)').bind(id,employee,kind,day,period,amount,method,reference,email,new Date().toISOString()),
+   db.prepare("INSERT OR IGNORE INTO expenses(id,day,label,amount) SELECT id,day,'Personal · '||kind||' · '||employee,amount FROM employee_payments WHERE id=? AND voided_at IS NULL").bind(id)
+  ])
+  return json({ok:true})
+ }
+ if(path==='/api/employee-payment-void'&&owner){
+  const reason=typeof a.reason==='string'?a.reason.trim():''
+  if(typeof a.id!=='string'||!(/^[a-f0-9-]{36}$/i.test(a.id))||!reason||reason.length>200)return fail('Indica el motivo de la anulación.')
+  const old=await db.prepare('SELECT voided_at FROM employee_payments WHERE id=?').bind(a.id).first()
+  if(!old)return fail('Pago no encontrado.',404)
+  await db.batch([
+   db.prepare('UPDATE employee_payments SET voided_at=?,voided_by=?,void_reason=? WHERE id=? AND voided_at IS NULL').bind(new Date().toISOString(),email,reason,a.id),
+   db.prepare('DELETE FROM expenses WHERE id=? AND EXISTS(SELECT 1 FROM employee_payments WHERE id=? AND voided_at IS NOT NULL)').bind(a.id,a.id)
+  ])
   return json({ok:true})
  }
  if(path==='/api/expense'&&owner){
