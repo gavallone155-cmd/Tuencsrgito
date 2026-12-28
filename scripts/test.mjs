@@ -11,6 +11,13 @@ sql.exec(fs.readFileSync('drizzle/0003_ai_group.sql','utf8'))
 sql.exec(fs.readFileSync('drizzle/0004_pos.sql','utf8'))
 sql.exec(fs.readFileSync('drizzle/0005_encargos_credit.sql','utf8'))
 sql.exec(fs.readFileSync('drizzle/0006_independent_auth.sql','utf8'))
+sql.exec(fs.readFileSync('drizzle/0007_online_store.sql','utf8'))
+sql.exec(fs.readFileSync('drizzle/0008_admin_push.sql','utf8'))
+sql.exec(fs.readFileSync('drizzle/0009_access_recovery.sql','utf8'))
+sql.exec(fs.readFileSync('drizzle/0010_customer_chat_push.sql','utf8'))
+sql.exec(fs.readFileSync('drizzle/0011_inventory_tools.sql','utf8'))
+sql.exec(fs.readFileSync('drizzle/0012_catalog_version.sql','utf8'))
+sql.exec(fs.readFileSync('drizzle/0013_employee_payments.sql','utf8'))
 const env={STORE_OWNER:'test@example.invalid',SETUP_TOKEN:'x'.repeat(40),AUTH_PEPPER:'y'.repeat(64),ASSETS:{fetch(req){let p=new URL(req.url).pathname;const f='dist/assets'+p;return fs.existsSync(f)?new Response(fs.readFileSync(f),{headers:{'content-type':'image/webp'}}):new Response(null,{status:404})}},DB:{prepare(s){
 const st=sql.prepare(s);let params=[]
 return {bind(...x){params=x;return this},all(){return {results:st.all(...params)}},first(){return st.get(...params)},run(){return {meta:st.run(...params)}}}
@@ -45,7 +52,7 @@ assert.equal((await call('/api/sales')).length,1)
 console.log('OK: access, catalog, local images, promos, POS, idempotency, stock')
 assert.equal(new Set(list.map(x=>x.id)).size,803)
 assert.equal(new Set(list.map(x=>x.c)).size,9)
-assert.equal(list.flatMap(x=>x.extra).length,108)
+assert.equal(list.flatMap(x=>x.extra).length,115)
 for(const x of list.flatMap(x=>x.extra))await call(x)
 const readAsVisitor=await call('/api/catalog',undefined,false)
 assert.equal(readAsVisitor.admin,false)
@@ -58,10 +65,11 @@ await call('/api/sales',undefined,true,404)
 env.STORE_OWNER=prev
 await call('/api/product',{...p,id:null,stock:1,img:'https://example.com/test.webp',n:'Producto de prueba'})
 assert.equal((await catalog()).length,804)
-console.log('OK: 803 products, 9 categories, 108 extra photos, admin-only sales and editing')
+console.log('OK: 803 products, 9 categories, 115 extra photos, admin-only sales and editing')
 const landing=await call('/',undefined,false)
 assert.equal((landing.match(/<img fetchpriority="high"/g)||[]).length,8)
 assert.ok(landing.includes('/foto/hero?v=4'))
+assert.match(landing, /class="retail-dollars">\d+<\/span><span class="retail-cents">\.\d{2}<\/span>/)
 assert.ok(landing.includes('rel="apple-touch-icon"'))
 assert.ok(landing.includes('name="apple-mobile-web-app-title" content="Tu Encarguito"'))
 const manifest=await worker.fetch(new Request('https://test.invalid/manifest.webmanifest'),env)
@@ -274,8 +282,9 @@ const formNonce=retryHTML.match(/name="csrf" value="([a-f0-9]{64})"/)[1]
 const proofCookie=badActivation.headers.get('set-cookie').split(';')[0]
 const safariPost=(origin,csrf,cookie)=>worker.fetch(new Request('https://test.invalid/activate',{method:'POST',headers:{origin,'cookie':cookie,'content-type':'application/x-www-form-urlencoded','CF-Connecting-IP':'127.0.0.2'},body:new URLSearchParams({token:oneTime,password:pwd,csrf})}),env)
 assert.equal((await safariPost('https://foreign.invalid',formNonce,proofCookie)).status,403)
-assert.equal((await safariPost('null','wrong',proofCookie)).status,403)
-const activated=await safariPost('null',formNonce,proofCookie)
+assert.equal((await worker.fetch(new Request('https://test.invalid/activate',{method:'POST',headers:{origin:'null',cookie:proofCookie},body:new URLSearchParams({token:'0'.repeat(64),password:pwd,csrf:'wrong'})}),env)).status,403)
+assert.equal((await worker.fetch(new Request('https://test.invalid/activate',{method:'POST',headers:{origin:'null','sec-fetch-site':'cross-site'},body:new URLSearchParams({token:oneTime,password:pwd})}),env)).status,403)
+const activated=await safariPost('null','wrong',proofCookie)
 assert.equal(activated.status,303);assert.equal(activated.headers.get('location'),'/admin');assert.match(activated.headers.get('set-cookie'),/Secure; HttpOnly; SameSite=Lax/)
 assert.equal((await authPost('/activate',{token:oneTime,password:pwd},'127.0.0.2')).status,403)
 assert.equal((await authPost('/login',{email:'sister@example.invalid',password:pwd},'127.0.0.2')).status,303)
@@ -336,8 +345,8 @@ for(const file of ['wrangler.jsonc','wrangler.template.json']){
 }
 console.log('OK: custom domains declared in deployment configuration; HTTPS and www fallback')
 const views=JSON.parse(fs.readFileSync('worker/product-images.json'))
-assert.equal(Object.keys(views).length,20)
-assert.equal(Object.values(views).flatMap(x=>x.images).length,47)
+assert.equal(Object.keys(views).length,23)
+assert.equal(Object.values(views).flatMap(x=>x.images).length,54)
 for(const [id,v] of Object.entries(views)){
  const x=list.find(item=>item.id===id)
  assert.deepEqual([x.img,...x.extra],[...v.images,'/foto/'+id])
@@ -371,7 +380,7 @@ try{
  assert.equal((await authPost('/activate',{token:activation,password:pwd},'127.0.0.9')).status,403)
  assert.equal((await authPost('/login',{...recoverBody,password:pwd},'127.0.0.9')).status,303)
 }finally{globalThis.fetch=networkFetch}
-console.log('OK: 47 product views, 2 video clips, one-time recovery and email recipient restrictions (mock delivery)')
+console.log('OK: 54 product views, 2 video clips, one-time recovery and email recipient restrictions (mock delivery)')
 
 const originals=fs.readdirSync('worker/originals').filter(k=>k.endsWith('.webp'))
 assert.equal(originals.length,862)
@@ -392,3 +401,320 @@ const productHTML=await (await publicRequest('/producto/'+multi.id)).text()
 for(const src of multi.extra)assert.ok(productHTML.includes(src+'?calidad=original'))
 assert.ok(productHTML.includes('/?producto='+multi.id))
 console.log('OK: 862 original photos, catalog thumbnails and links to full-resolution galleries')
+
+const shop=async(path,{body,cookie,status=200}={})=>{
+ const headers={'content-type':'application/json',origin:'https://test.invalid'}
+ if(body?.delivery)headers['CF-Connecting-IP']='192.0.2.29'
+ if(cookie)headers.cookie=cookie
+ const response=await worker.fetch(new Request('https://test.invalid/api/shop/'+path,{headers,method:body?'POST':'GET',body:JSON.stringify(body)}),env)
+ assert.equal(response.status,status,path)
+ return response
+}
+const shopper=await shop('register',{body:{first_name:'Ana',last_name:'Pérez',email:'ana@example.invalid',password:'test-account-password'}})
+const shopperCookie=shopper.headers.get('set-cookie').split(';')[0]
+assert.equal((await (await shop('account',{cookie:shopperCookie})).json()).customer.first_name,'Ana')
+const purchasable=(await catalog()).find(item=>item.stock!==0)
+const onlineOrder={id:crypto.randomUUID(),lines:[{id:purchasable.id,q:1}],total:Math.round((purchasable.promo??purchasable.p)*100),method:'store'}
+await shop('order',{body:{...onlineOrder,total:1},cookie:shopperCookie,status:409})
+await shop('order',{body:onlineOrder,cookie:shopperCookie,status:201})
+await shop('order',{body:onlineOrder,cookie:shopperCookie,status:409})
+assert.equal((await (await shop('account',{cookie:shopperCookie})).json()).orders[0].status,'pending')
+await shop('review',{cookie:shopperCookie,status:403})
+await shop('review',{cookie:testSession('test'),body:{id:onlineOrder.id,status:'confirmed'},status:400})
+const webPayment={id:onlineOrder.id,status:'confirmed',paymentMethod:'Pago móvil',rate:310.25,reference:'REF-WEB'}
+await shop('review',{cookie:testSession('test'),body:{...webPayment,rate:0},status:400})
+const markPaid=()=>shop('review',{cookie:testSession('test'),body:webPayment})
+for(const confirmation of await Promise.all([markPaid(),markPaid()])){
+ assert.equal((await confirmation.json()).saleId,onlineOrder.id)
+}
+const webReceipt=await visit('test','receipt?id='+onlineOrder.id)
+assert.equal(webReceipt.total,onlineOrder.total/100)
+assert.equal(webReceipt.payment.channel,'web')
+assert.equal(webReceipt.payment.currency,'VES')
+assert.equal(webReceipt.payment.reference,'REF-WEB')
+assert.equal(sql.prepare('SELECT count(*) n FROM sales WHERE id=?').get(onlineOrder.id).n,1)
+assert.ok((await visit('test','sales')).some(s=>s.id===onlineOrder.id))
+assert.equal((await (await shop('account',{cookie:shopperCookie})).json()).orders[0].status,'confirmed')
+const zelleOrder={...onlineOrder,id:crypto.randomUUID(),method:'zelle'}
+await shop('order',{body:{...zelleOrder,proof:'data:image/svg+xml;base64,PHN2Zz4='},cookie:shopperCookie,status:400})
+const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a+SsAAAAASUVORK5CYII='
+await shop('order',{body:{...zelleOrder,proof:png},cookie:shopperCookie,status:201})
+await shop('proof?id='+zelleOrder.id,{cookie:shopperCookie,status:403})
+assert.equal((await shop('proof?id='+zelleOrder.id,{cookie:testSession('test')})).headers.get('content-type'),'image/png')
+await shop('config',{body:{zelle:'Cuenta de prueba'},cookie:shopperCookie,status:403})
+await shop('config',{body:{zelle:'Cuenta de prueba'},cookie:testSession('test')})
+assert.equal((await (await shop('config')).json()).zelle,'Cuenta de prueba')
+await visit('test','sale-correction',{id:onlineOrder.id,revision:0,action:'void',reason:'Cobro web de prueba'})
+assert.equal((await (await shop('account',{cookie:shopperCookie})).json()).orders.find(o=>o.id===onlineOrder.id).status,'cancelled')
+assert.ok(!(await visit('test','sales')).some(s=>s.id===onlineOrder.id))
+assert.ok(landing.includes('Mi carrito')&&landing.includes('Compartir tienda')&&landing.includes('Recargar página'))
+assert.ok(landing.includes('const carouselInterval=4000')&&landing.includes('moveCarousel(lane,1,true)'))
+assert.ok(landing.includes('inventory-actions')&&landing.includes('dashSearchActions')&&landing.includes('id="stockState"'))
+assert.match((await publicRequest('/')).headers.get('content-security-policy'), /script-src 'self' 'unsafe-inline';/)
+assert.match((await publicRequest('/')).headers.get('content-security-policy'), /img-src 'self' https: data: blob:;/)
+await shop('logout',{body:{},cookie:shopperCookie})
+assert.equal((await (await shop('account',{cookie:shopperCookie})).json()).customer,null)
+assert.equal(new Set(list.map(item=>item.id.replaceAll('-','').slice(0,12))).size,list.length)
+console.log('OK: customer accounts, web checkout, private Zelle receipts, review and unique item labels')
+const codes=await catalog()
+assert.equal(codes.find(x=>x.id==='e097df52-be91-5c66-9bd3-5d836f569e01').barcode,'888254255809')
+assert.equal(codes.find(x=>x.id==='7f935470-2865-577d-ab5b-ba031951078b').barcode,'197620757732')
+const toLink=codes.find(x=>!x.barcode)
+await call('/api/barcode',{id:toLink.id,barcode:'0197620757732'},true,409)
+await call('/api/barcode',{id:toLink.id,barcode:'0123456789012'},false,403)
+await call('/api/barcode',{id:toLink.id,barcode:'0123456789012'})
+assert.equal((await catalog()).find(x=>x.id===toLink.id).barcode,'123456789012')
+assert.equal((await call('/api/catalog',undefined,false)).items.find(x=>x.id===toLink.id).barcode,undefined)
+assert.notDeepEqual(fs.readFileSync('dist/assets/foto/e097df52-be91-5c66-9bd3-5d836f569e01.webp'),Buffer.from(JSON.parse(fs.readFileSync('worker/photos/000.json'))['e097df52-be91-5c66-9bd3-5d836f569e01'].split(',')[1],'base64'))
+console.log('OK: verified manufacturer barcodes, secure linking, product photo override')
+
+assert.equal((await publicRequest('/admin-sw.js')).headers.get('service-worker-allowed'),'/')
+assert.equal((await (await publicRequest('/manifest.webmanifest?admin=1')).json()).start_url,'/admin')
+assert.equal((await worker.fetch(new Request('https://test.invalid/api/admin-push/key'),env)).status,403)
+const pushAuth=testSession('test')
+const pushHeaders={origin:'https://test.invalid',cookie:pushAuth,'content-type':'application/json'}
+const keyResponse=await worker.fetch(new Request('https://test.invalid/api/admin-push/key',{headers:pushHeaders}),env)
+assert.match((await keyResponse.json()).publicKey,/^[A-Za-z0-9_-]{87}$/)
+const keyPair=await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveBits'])
+const device={endpoint:'https://fcm.googleapis.com/fcm/send/test-device',keys:{p256dh:Buffer.from(await crypto.subtle.exportKey('raw',keyPair.publicKey)).toString('base64url'),auth:Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('base64url')}}
+const pushPost=(path,body,headers=pushHeaders,ctx)=>worker.fetch(new Request('https://test.invalid/api/'+path,{method:'POST',headers,body:JSON.stringify(body)}),env,ctx)
+assert.equal((await pushPost('admin-push/subscribe',{...device,endpoint:'https://fcm.googleapis.com.invalid/'})).status,400)
+assert.equal((await pushPost('admin-push/subscribe',device)).status,200)
+const pushFetch=globalThis.fetch
+let deliveries=0
+globalThis.fetch=async(url,options)=>{
+ assert.equal(url,device.endpoint)
+ assert.equal(options.headers['content-encoding'],'aes128gcm')
+ assert.match(options.headers.authorization,/^vapid /)
+ deliveries++
+ return new Response(null,{status:201})
+}
+try{
+ assert.equal((await pushPost('admin-push/test',{endpoint:device.endpoint,activation:true})).status,200)
+ const tasks=[]
+ const ctx={waitUntil(task){tasks.push(task)}}
+ const visitorHeaders={...pushHeaders,cookie:'','x-visitor':crypto.randomUUID()+crypto.randomUUID()}
+ assert.equal((await pushPost('chat',{name:'Prueba privada',body:'Hola'},visitorHeaders,ctx)).status,200)
+ assert.equal((await pushPost('chat',{body:'Seguimiento'},visitorHeaders,ctx)).status,200)
+ assert.equal((await pushPost('shop/order',{...onlineOrder,id:crypto.randomUUID(),email:'prueba@example.invalid',name:'Prueba'},visitorHeaders,ctx)).status,201)
+ await Promise.all(tasks)
+ assert.equal(deliveries,4)
+ assert.equal((await pushPost('admin-push/unsubscribe',{endpoint:device.endpoint})).status,200)
+}finally{globalThis.fetch=pushFetch}
+console.log('OK: admin service worker, permission checks and Web Push transport on chat and checkout')
+
+const business={tradeName:'Tu Encarguito Prueba',legalName:'Encarguito Prueba C.A.',rif:'j123456789',address:'Valera, Trujillo',phone:'+58 412 555 5555',email:'ventas@example.invalid',zelle:'pagos@example.invalid'}
+await shop('store-profile',{cookie:shopperCookie,status:403})
+await shop('store-profile',{body:business,cookie:shopperCookie,status:403})
+await shop('store-profile',{body:{...business,rif:'mal'},cookie:testSession('test'),status:400})
+const savedProfile=await (await shop('store-profile',{body:business,cookie:testSession('test')})).json()
+assert.equal(savedProfile.profile.rif,'J-12345678-9')
+assert.equal((await (await shop('config')).json()).zelle,business.zelle)
+const forReceipt=(await catalog()).find(item=>item.stock===null||item.stock>0)
+const settingsSale={id:crypto.randomUUID(),method:'Efectivo USD',lines:[{id:forReceipt.id,q:1,rev:forReceipt.rev}]}
+await call('/api/sale',settingsSale)
+await shop('store-profile',{body:{...business,tradeName:'Nombre cambiado'},cookie:testSession('test')})
+const storeReceipt=await call('/api/receipt?id='+settingsSale.id)
+assert.equal(storeReceipt.payment.store.tradeName,business.tradeName)
+assert.equal(storeReceipt.payment.store.rif,'J-12345678-9')
+assert.equal((await call('/api/receipt?id='+order.id)).payment.store.rif,'')
+console.log('OK: owner-only store settings, receipt snapshots and shared Zelle settings')
+
+const ownLogin=await authPost('/login',{email:'test@example.invalid',password:pwd,remember:'yes'},'127.0.0.18')
+assert.equal(ownLogin.status,303)
+assert.match(ownLogin.headers.get('set-cookie'),/Max-Age=604800; Secure; HttpOnly/)
+const activeCookie=ownLogin.headers.get('set-cookie').split(';')[0]
+const codeRequest=(password,cookie=activeCookie)=>worker.fetch(new Request('https://test.invalid/api/admin-backup-codes',{
+ method:'POST',headers:{origin:'https://test.invalid','content-type':'application/json',cookie},body:JSON.stringify({password})
+}),env)
+assert.equal((await codeRequest(pwd,'')).status,403)
+assert.equal((await codeRequest('wrong-password')).status,403)
+const codesResponse=await codeRequest(pwd)
+assert.equal(codesResponse.status,200)
+assert.equal(codesResponse.headers.get('cache-control'),'private, no-store')
+const {codes:backupCodes}=await codesResponse.json()
+assert.equal(new Set(backupCodes).size,6)
+assert.ok(backupCodes.every(code=>/^([A-F0-9]{6}-){3}[A-F0-9]{6}$/.test(code)))
+const confirmCode=(email,token)=>authPost('/backup-access',{email,token,password:'New-key-123!'},'127.0.0.29')
+assert.equal((await confirmCode('sister@example.invalid',backupCodes[0])).status,403)
+assert.equal((await confirmCode('test@example.invalid',backupCodes[0])).status,303)
+assert.equal((await confirmCode('test@example.invalid',backupCodes[0])).status,403)
+assert.equal((await worker.fetch(new Request('https://test.invalid/admin',{headers:{cookie:activeCookie}}),env)).status,302)
+assert.equal((await authPost('/login',{email:'test@example.invalid',password:'New-key-123!'},'127.0.0.29')).status,303)
+assert.equal((await confirmCode('test@example.invalid',backupCodes[1])).status,303)
+assert.equal((await worker.fetch(new Request('https://test.invalid/scanner.js'),env)).status,200)
+console.log('OK: private multi-code recovery, separate accounts, single-use codes, old sessions revoked, 7-day opt-in and local inventory scanner')
+
+const adminLoginHtml=await (await worker.fetch(new Request('https://test.invalid/login'),env)).text()
+assert.match(adminLoginHtml,/rel="manifest" href="\/manifest\.webmanifest\?admin=1"/)
+assert.match(adminLoginHtml,/rel="apple-touch-icon" sizes="180x180"/)
+const adminInstall=await (await worker.fetch(new Request('https://test.invalid/manifest.webmanifest?admin=1'),env)).json()
+assert.equal(adminInstall.short_name,'Encarguito Admin')
+assert.equal(adminInstall.start_url,'/admin')
+console.log('OK: the iPhone can install the administrator directly from the signed-out login page')
+
+assert.match(landing,/Probar en esta página/)
+assert.match(landing,/Tienes un nuevo mensaje en el chat de Tu Encarguito/)
+assert.match(landing,/activation:true/)
+console.log('OK: visible chat alerts, preview and opt-in confirmation')
+
+const customerVisitorA=crypto.randomUUID()+crypto.randomUUID()
+const customerVisitorB=crypto.randomUUID()+crypto.randomUUID()
+const customerHeaders=visitor=>({...pushHeaders,cookie:'','x-visitor':visitor})
+const customerSupportHeaders={...pushHeaders,cookie:testSession('test')}
+const customerDeviceA={...device,endpoint:'https://web.push.apple.com/QATuEncarguitoA'}
+const customerDeviceB={...device,endpoint:'https://fcm.googleapis.com/fcm/send/customer-b'}
+const viaCustomer=(path,body,visitor,ctx)=>pushPost('customer-push/'+path,body,customerHeaders(visitor),ctx)
+assert.equal((await worker.fetch(new Request('https://test.invalid/api/customer-push/key'),env)).status,403)
+assert.equal((await pushPost('customer-push/subscribe',customerDeviceA,{...customerHeaders(customerVisitorA),origin:'https://other.invalid'})).status,403)
+const customerNetwork=globalThis.fetch
+const customerDeliveries=[]
+globalThis.fetch=async(url,options)=>{
+ assert.ok([customerDeviceA.endpoint,customerDeviceB.endpoint].includes(url))
+ assert.equal(options.headers['content-encoding'],'aes128gcm')
+ customerDeliveries.push(url)
+ return new Response(null,{status:201})
+}
+try{
+ assert.equal((await viaCustomer('subscribe',customerDeviceA,customerVisitorA)).status,200)
+ assert.equal((await viaCustomer('subscribe',customerDeviceB,customerVisitorB)).status,200)
+ assert.equal((await viaCustomer('test',{endpoint:customerDeviceB.endpoint},customerVisitorA)).status,502)
+ assert.equal((await viaCustomer('test',{endpoint:customerDeviceA.endpoint},customerVisitorA)).status,200)
+ assert.deepEqual(customerDeliveries,[customerDeviceA.endpoint])
+
+ const pending=[]
+ const background={waitUntil(task){pending.push(task)}}
+ assert.equal((await pushPost('chat',{name:'Prueba cliente A',body:'Prueba de mi chat'},customerHeaders(customerVisitorA),background)).status,200)
+ const thread=sql.prepare('SELECT id FROM threads WHERE secret=?').get(customerVisitorA)
+ assert.ok(thread?.id)
+ assert.equal((await pushPost('reply',{id:thread.id,body:'Respuesta de prueba'},customerSupportHeaders,background)).status,200)
+ await Promise.all(pending.splice(0))
+ assert.deepEqual(customerDeliveries,[customerDeviceA.endpoint,customerDeviceA.endpoint])
+ assert.equal((await viaCustomer('unsubscribe',{endpoint:customerDeviceA.endpoint},customerVisitorB)).status,200)
+ assert.equal((await viaCustomer('test',{endpoint:customerDeviceA.endpoint},customerVisitorA)).status,200)
+ assert.equal((await viaCustomer('unsubscribe',{endpoint:customerDeviceA.endpoint},customerVisitorA)).status,200)
+ assert.equal((await pushPost('reply',{id:thread.id,body:'Respuesta tras desactivar'},customerSupportHeaders,background)).status,200)
+ await Promise.all(pending)
+ assert.deepEqual(customerDeliveries,[customerDeviceA.endpoint,customerDeviceA.endpoint,customerDeviceA.endpoint])
+}finally{globalThis.fetch=customerNetwork}
+const sharedWorker=await (await publicRequest('/admin-sw.js')).text()
+assert.match(sharedWorker,/\/\?chat=1/)
+assert.match(landing,/¿Quieres activar las notificaciones de Tu Encarguito\?/)
+console.log('OK: customer chat push opt-in, per-conversation isolation, opt-out, iPhone endpoint and conversation deep link')
+
+const smallProductPhoto='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/wAALCAAIAAgBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AVN//2Q=='
+const stockDraft={n:'Control interno · foto y caja',p:24,c:'Ropa',stock:4,cost:8,promo:null,photo:smallProductPhoto,barcode:'TE-QA-Photo'}
+await visit('cash','product',stockDraft,403)
+await visit('test','product',{...stockDraft,photo:'data:image/jpeg;base64,MTIz'},400)
+const addedStock=await visit('test','product',stockDraft)
+const newPhotoItem=(await visit('test','catalog')).items.find(p=>p.id===addedStock.id)
+assert.match(newPhotoItem.img,/^\/foto-producto\/[a-f0-9-]{36}$/)
+const fullPhoto=await publicRequest(newPhotoItem.img)
+assert.equal(fullPhoto.status,200)
+assert.equal(fullPhoto.headers.get('content-type'),'image/jpeg')
+assert.deepEqual(Buffer.from(await fullPhoto.arrayBuffer()),Buffer.from(smallProductPhoto.split(',')[1],'base64'))
+assert.equal((await publicRequest(newPhotoItem.img,'www.tuencargito.com','HEAD')).status,200)
+assert.match(newPhotoItem.barcode,/^TE-QA-PHOTO$/)
+assert.equal((await visit('cash','catalog')).items.find(p=>p.id===newPhotoItem.id).cost,undefined)
+const saleInput={id:crypto.randomUUID(),method:'Efectivo USD',lines:[{id:newPhotoItem.id,q:2,rev:newPhotoItem.rev}],payment:{currency:'USD',reference:'Primera'}}
+await visit('cash','sale',saleInput)
+assert.equal((await visit('test','catalog')).items.find(p=>p.id===newPhotoItem.id).stock,2)
+const correction={id:saleInput.id,revision:0,action:'edit',reason:'Corrección de referencia',name:'Prueba cliente',document:'V-12345',reference:'Actualizada'}
+await visit('cash','sale-correction',correction,403)
+await visit('test','sale-correction',correction)
+await visit('test','sale-correction',correction,409)
+const corrected=await visit('test','receipt?id='+saleInput.id)
+assert.equal(corrected.payment.reference,'Actualizada')
+assert.equal(corrected.customer.name,'Prueba cliente')
+assert.equal(corrected.changes.length,1)
+await visit('test','sale-correction',{id:credit.id,revision:0,action:'void',reason:'Con abonos'},409)
+const voidSale={id:saleInput.id,revision:1,action:'void',reason:'Se devolvió el cobro de prueba'}
+await visit('test','sale-correction',voidSale)
+await visit('test','sale-correction',voidSale,409)
+assert.equal((await visit('test','catalog')).items.find(p=>p.id===newPhotoItem.id).stock,4)
+assert.equal((await visit('test','receipt?id='+saleInput.id)).voided,true)
+assert.equal(sql.prepare('SELECT count(*) AS n FROM active_sales WHERE id=?').get(saleInput.id).n,0)
+assert.ok((await visit('test','receipts?day='+day)).some(r=>r.id===saleInput.id&&r.voided===1))
+assert.match(landing,/Tomar foto/)
+assert.match(landing,/Elegir de la galería/)
+assert.match(landing,/hidden=!\(k==='team'\|\|k==='store-settings'\)/)
+console.log('OK: camera/gallery input, local SKU photos, private costs, audited receipt corrections, void inventory restoration and settings-only push controls')
+
+const beforePrice=await call('/api/catalog',undefined,false)
+assert.deepEqual(await call('/api/catalog?since='+beforePrice.version,undefined,false),{version:beforePrice.version})
+const editable=(await catalog()).find(x=>x.id===newPhotoItem.id)
+await visit('sister','product',{...editable,p:32.90,promo:null})
+const afterPrice=await call('/api/catalog?since='+beforePrice.version,undefined,false)
+assert.ok(afterPrice.version!==beforePrice.version)
+const visible=afterPrice.items.find(x=>x.id===editable.id)
+assert.equal(visible.p,32.90)
+assert.equal(visible.cost,undefined)
+assert.match(await call('/producto/'+editable.id,undefined,false),/32\.90 USD/)
+const dashboard=await call('/admin')
+assert.ok(!dashboard.includes('Encargos de Estados Unidos en Valera, Trujillo'))
+assert.ok(landing.includes('Encargos de Estados Unidos en Valera, Trujillo'))
+assert.match(dashboard,/Encarguito Admin/)
+assert.match(dashboard,/Tu Encarguito, C.A./)
+assert.ok(landing.includes('touchcancel')&&dashboard.includes('Suelta para actualizar'))
+console.log('OK: private catalog revisions, public prices, admin footer, install title and refresh gesture')
+
+const campaignDate=new Date(Date.now()-14400000).toISOString().slice(0,10)
+const demoCampaign={percent:30,all:false,ids:[editable.id],start:campaignDate,end:campaignDate,revision:''}
+await visit('cash','campaign',demoCampaign,403)
+await visit('sister','campaign',{...demoCampaign,percent:100},400)
+const selectedDeal=await visit('sister','campaign',demoCampaign)
+const dealList=await call('/api/catalog?since='+afterPrice.version,undefined,false)
+assert.equal(dealList.items.filter(x=>x.campaignPercent).length,1)
+assert.equal(dealList.items.find(x=>x.id===editable.id).promo,23.03)
+await visit('sister','campaign',demoCampaign,409)
+const allDeal=await visit('sister','campaign',{...demoCampaign,all:true,revision:selectedDeal.revision})
+assert.ok((await catalog()).every(x=>x.campaignPercent===30))
+await visit('sister','campaign',{stop:true,revision:allDeal.revision})
+assert.equal((await catalog()).find(x=>x.id===editable.id).promo,null)
+console.log('OK: scheduled price rules, selected and full catalog, admin permissions, conflicts and expiry controls')
+assert.ok(landing.includes("photo(x,'bag-photo',true)")&&landing.includes('img.bag-photo{width:100%;height:100%'))
+assert.ok(landing.includes('PARA TUS NIÑOS')&&landing.includes('Daniela Avallone')&&landing.includes('Ofertas destacadas'))
+
+assert.ok(landing.includes('.shelf-track:focus,.carousel:focus{outline:none!important}'))
+assert.ok(landing.includes('id="scanFrame"')&&landing.includes('aspect-ratio:16/9')&&landing.includes('scan-guide'))
+console.log('OK: mobile carousel focus and rectangular barcode camera frame')
+
+const payDate=new Date(Date.now()-14400000).toISOString().slice(0,10)
+const payrollInput={id:crypto.randomUUID(),employee:'Empleado de prueba',kind:'Sueldo',day:payDate,period:payDate.slice(0,7),amount:50,method:'Transferencia',reference:'PRUEBA'}
+await visit('cash','employee-payment',payrollInput,403)
+await visit('sister','employee-payment',{...payrollInput,amount:-5},400)
+await visit('sister','employee-payment',payrollInput)
+await visit('sister','employee-payment',payrollInput)
+const payrollFin=await visit('sister','finance?month='+payrollInput.period)
+assert.equal(payrollFin.payroll.filter(x=>x.id===payrollInput.id).length,1)
+assert.equal(payrollFin.expenses.filter(x=>x.id===payrollInput.id).length,1)
+assert.equal(payrollFin.expenses.find(x=>x.id===payrollInput.id).amount,50)
+await visit('cash','employee-payment-void',{id:payrollInput.id,reason:'Prueba'},403)
+await visit('sister','employee-payment-void',{id:payrollInput.id,reason:'Error de prueba'})
+const payrollVoid=await visit('sister','finance?month='+payrollInput.period)
+assert.ok(payrollVoid.payroll.find(x=>x.id===payrollInput.id).voided_at)
+assert.ok(!payrollVoid.expenses.some(x=>x.id===payrollInput.id))
+assert.ok(landing.includes('Pago de empleados')&&landing.includes('grid-auto-columns:max-content'))
+console.log('OK: private employee payment ledger, expense integration, duplicate prevention and audited cancellation')
+
+assert.ok(landing.includes('Bienvenidos a<br><em>Tu Encarguito</em>'))
+assert.match(landing,/const slides=\[\s*\['SKINCARE','Bienvenidos a'/)
+assert.ok(dashboard.includes('shade.onclick=()=>setMenuOpen(false)'))
+assert.ok(dashboard.includes('Volver al inventario')&&dashboard.includes('labelPreview'))
+assert.ok(dashboard.includes('matches.slice(offset,offset+pageSize)')&&dashboard.includes('pickPrevious'))
+console.log('OK: welcome, menu, labels and paginated promotion selection')
+
+assert.ok(dashboard.includes('openingAdmin')&&landing.includes('PARA ELLAS')&&!landing.includes("Dulces','abrazos"))
+
+const destination={lat:9.32848,lng:-70.6199854,phone:'04120000000',address:'Dirección de prueba'}
+const checkoutItem=(await catalog()).find(x=>x.stock===null||x.stock>1)
+const value=Math.round((checkoutItem.promo??checkoutItem.p)*100)
+const delivered={id:crypto.randomUUID(),email:'test@example.invalid',name:'Entrega',method:'mobile',delivery:destination,lines:[{id:checkoutItem.id,q:1}],total:value+220,proof:png}
+await shop('order',{body:{...delivered,total:value},status:409})
+await shop('order',{body:{...delivered,proof:null},status:400})
+await shop('order',{body:delivered,status:201})
+await shop('order',{body:{...delivered,id:crypto.randomUUID(),delivery:{...destination,lat:9.293},method:'transferBs',total:value+150},status:201})
+const reviewed=(await (await shop('review',{cookie:testSession('test')})).json()).find(o=>o.id===delivered.id)
+assert.equal(JSON.parse(reviewed.items)[0].checkout.shipping.fee,220)
+assert.ok(reviewed.has_proof)
+console.log('OK: delivery minimum, server totals, proof checks and order review')

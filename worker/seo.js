@@ -7,7 +7,7 @@ const SEO_DESCRIPTION='Tu mejor opción en Valera, Trujillo, para hacer encargos
 const seoId=id=>'/producto/'+encodeURIComponent(id)
 const seoJson=data=>JSON.stringify(data).replaceAll('<','\\u003c')
 const seoEscape=value=>encodeText(value??'')
-const seoImage=path=>typeof path==='string'&&/^\/foto\/[a-zA-Z0-9_.-]+$/.test(path)?path:'/foto/logo'
+const seoImage=path=>typeof path==='string'&&/^\/foto(?:-producto)?\/[a-zA-Z0-9_.-]+$/.test(path)?path:'/foto/logo'
 const seoStore={"@context":"https://schema.org","@type":"Store","@id":SEO_ORIGIN+"/#tienda",name:SEO_NAME,url:SEO_ORIGIN+"/",description:SEO_DESCRIPTION,logo:SEO_ORIGIN+"/foto/logo",image:SEO_ORIGIN+"/foto/hero",telephone:"+584125102502",address:{"@type":"PostalAddress",streetAddress:"C.C. Lameda, local 10",addressLocality:"Valera",addressRegion:"Trujillo",addressCountry:"VE"}}
 const seoWebSite={"@context":"https://schema.org","@type":"WebSite","@id":SEO_ORIGIN+"/#web",name:"Tu Encarguito USA",url:SEO_ORIGIN+"/",inLanguage:"es-VE",publisher:{"@id":SEO_ORIGIN+"/#tienda"}}
 const seoMeta=(title,description,path,image=SHARE_LOGO,type='website')=>{

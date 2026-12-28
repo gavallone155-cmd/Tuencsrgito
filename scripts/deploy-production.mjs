@@ -11,7 +11,7 @@ const host = 'www.tuencargito.com';
 const worker = '/workers/scripts/tu-encarguito';
 const api = `https://api.cloudflare.com/client/v4/accounts/${account}`;
 const assetsDirectory = 'dist/assets';
-const mimeTypes = { '.png': 'image/png', '.webp': 'image/webp', '.mp4': 'video/mp4' };
+const mimeTypes = { '.png': 'image/png', '.webp': 'image/webp', '.mp4': 'video/mp4', '.js': 'text/javascript' };
 
 async function request(path, options = {}, bearer = token) {
   const response = await fetch(`${api}${path}`, {
@@ -38,6 +38,21 @@ const retainedTypes = ['plain_text', 'secret_text', 'json'];
 if (!database?.id || settings.bindings.some(binding => ![...retainedTypes, 'assets', 'd1'].includes(binding.type))) {
   throw new Error('La configuración de producción tiene bindings que este despliegue no puede conservar.');
 }
+
+const schema = await request(`/d1/database/${database.id}/query`, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ sql: 'SELECT p.barcode FROM products p CROSS JOIN shop_settings CROSS JOIN shop_orders CROSS JOIN shop_customers CROSS JOIN shop_sessions CROSS JOIN admin_push_keys CROSS JOIN admin_push_devices LIMIT 0' }),
+});
+if (!schema.every(statement => statement.success)) {
+  throw new Error('Aplica las migraciones 0007 y 0008 de la tienda antes de publicar.');
+}
+
+await request(`/d1/database/${database.id}/query`, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ sql: [await readFile('drizzle/0009_access_recovery.sql', 'utf8'), await readFile('drizzle/0010_customer_chat_push.sql', 'utf8'), await readFile('drizzle/0011_inventory_tools.sql', 'utf8'), await readFile('drizzle/0012_catalog_version.sql', 'utf8'), await readFile('drizzle/0013_employee_payments.sql', 'utf8')].join('\n') }),
+});
 
 const manifest = {};
 const filesByHash = new Map();

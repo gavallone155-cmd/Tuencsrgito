@@ -12,6 +12,7 @@
     "deploy:cloudflare": "npm run configure && npm run build && wrangler d1 migrations apply DB --remote --config wrangler.local.json && wrangler deploy --config wrangler.local.json"
   },
   "devDependencies": {
+    "esbuild": "0.28.2",
     "wrangler": "^4.45.0"
   },
   "cloudflare": {
@@ -32,5 +33,9 @@
         "description": "Base de datos D1 privada de la tienda."
       }
     }
+  },
+  "dependencies": {
+    "@block65/webcrypto-web-push": "2.0.0",
+    "@zxing/library": "0.21.3"
   }
 }

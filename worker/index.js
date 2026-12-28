@@ -5,10 +5,28 @@ const paymentMethods=['Pago móvil','Zelle','Transferencia','Efectivo USD','Efec
 const orderStates=['pending','ordered','transit','ready','delivered','cancelled']
 const validDay=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d
 const categories=['Ropa','Calzado','Bolsos','Accesorios','Belleza','Infantil','Hogar','Tecnología','Otros']
+const barcodeKey=value=>{const code=String(value??'').trim().toUpperCase();return /^\d{8,14}$/.test(code)?code.replace(/^0+(?=\d)/,''):code}
+const campaignDay=()=>new Date(Date.now()-14400000).toISOString().slice(0,10)
+async function getCampaign(db){
+ const row=await db.prepare("SELECT value FROM shop_settings WHERE key='campaign'").first()
+ return row?JSON.parse(row.value):{revision:''}
+}
+async function saveCampaign(db,a,items){
+ const next={revision:crypto.randomUUID()}
+ if(a.stop!==true){
+  const {percent,start,end,all,ids}=a
+  if(!Number.isInteger(percent)||percent<1||percent>99||!validDay(start)||!validDay(end)||end<start||end<campaignDay())return fail('Revisa las fechas y el porcentaje de descuento.')
+  if(typeof all!=='boolean'||(!all&&(!Array.isArray(ids)||!ids.length||ids.length>items.size||ids.some(id=>!items.has(id)))))return fail('Elige los productos de la promoción.')
+  Object.assign(next,{percent,start,end,all,ids:all?[]:[...new Set(ids)]})
+ }
+ const result=await db.prepare("INSERT INTO shop_settings(key,value) VALUES('campaign',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE json_extract(shop_settings.value,'$.revision')=?").bind(JSON.stringify(next),a.revision||'').run()
+ return result.meta.changes?json(next):fail('La promoción cambió. Vuelve a abrirla para revisar los cambios.',409)
+}
 async function inventory(db){
  const items=new Map(catalog.map(x=>[x.id,{...x,stock:null,promo:null,rev:0}]))
  const {results}=await db.prepare('SELECT * FROM products').all()
  for(const x of results)items.set(x.id,{...items.get(x.id),...x})
+ for(const item of items.values())item.barcode=item.barcode||catalogBarcodes[item.id]||null
  // Preserve inventory and custom photos from D1. Move the old packshot to the end.
  for(const [id,{images}] of Object.entries(productViews)){
   const item=items.get(id)
@@ -19,6 +37,15 @@ async function inventory(db){
   if(item.n==='Best solo 4 azul')item.n='Beats Solo 4 azul'
   if(!item.brand)item.brand=new URL(productViews[id].page).hostname.includes('adidas.')?'ADIDAS':item.n.startsWith('Beats ')?'BEATS':''
  }
+ const campaign=await getCampaign(db),today=campaignDay()
+ if(campaign.start<=today&&campaign.end>=today){
+  const ids=new Set(campaign.ids)
+  for(const item of items.values())if(campaign.all||ids.has(item.id)){
+   item.manualPromo=item.promo
+   item.campaignPercent=campaign.percent
+   item.promo=Math.min(item.promo??item.p,Math.max(1,Math.round(Math.round(item.p*100)*(100-campaign.percent)/100))/100)
+  }
+ }
  return items
 }
 const encodeText=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
@@ -26,7 +53,8 @@ async function storefront(db){
  const items=[...(await inventory(db)).values()].filter(x=>x.stock!==0).slice(0,8)
  const cards=items.map(x=>{
   const name=encodeText(x.n),src=encodeText(x.img)
-  return '<article class="tile"><div class="picture"><img fetchpriority="high" src="'+src+'" alt="'+name+'"></div><div class="info"><div class="item"><b>'+name+'</b><span class="price">$'+(x.promo??x.p).toFixed(2)+'</span></div></div></article>'
+  const fullSize=/^\/foto\/[a-zA-Z0-9_.-]+$/.test(x.img)?' srcset="'+src+' 1x, '+src+'?calidad=original 2x"':''
+  return '<article class="tile"><div class="picture"><img fetchpriority="high" src="'+src+'"'+fullSize+' alt="'+name+'"></div><div class="info"><div class="item"><b>'+name+'</b>'+retailPrice(x.promo??x.p)+'</div></div></article>'
  }).join('')
  return page.replace('<!--first-products-->',()=>cards).replace('<!--seo-home-meta-->',seoHomeMeta)
 }
@@ -53,7 +81,7 @@ async function generateReport(question,room,db,rows,now){
  const privateRoom=room==='owners'
  if(/cuentas? por cobrar|saldo (pendiente|por cobrar)|credito|abonos?/.test(q)){
   if(!privateRoom)return 'Los saldos financieros y abonos están disponibles en el grupo privado de Administración.'
-  const x=(await rows("SELECT coalesce(sum(round(s.total*100)-(SELECT coalesce(sum(amount),0) FROM account_payments WHERE kind='sale' AND target=s.id)),0) AS balance FROM sales s WHERE method='Crédito'"))[0]
+  const x=(await rows("SELECT coalesce(sum(round(s.total*100)-(SELECT coalesce(sum(amount),0) FROM account_payments WHERE kind='sale' AND target=s.id)),0) AS balance FROM active_sales s WHERE method='Crédito'"))[0]
   const y=(await rows("SELECT coalesce(sum(e.total_cents-(SELECT coalesce(sum(amount),0) FROM account_payments WHERE kind='encargo' AND target=e.id)),0) AS balance FROM encargos e WHERE status<>'cancelled'"))[0]
   return 'Cuentas por cobrar actuales\n• Ventas a crédito: '+reportMoney(x.balance/100)+'\n• Pedidos por encargo: '+reportMoney(y.balance/100)+'\n• Saldo total: '+reportMoney((x.balance+y.balance)/100)
  }
@@ -79,23 +107,29 @@ async function generateReport(question,room,db,rows,now){
  if(start>end)return 'La fecha inicial debe ser anterior a la fecha final.'
  const period="substr(datetime(created,'-4 hours'),1,10) BETWEEN ? AND ?"
  if(best){
-  const top=await rows("SELECT json_extract(j.value,'$.n') AS name,sum(CAST(json_extract(j.value,'$.q') AS INTEGER)) AS qty FROM sales,json_each(sales.items) j WHERE "+period+" GROUP BY 1 ORDER BY qty DESC,name LIMIT 5",start,end)
+  const top=await rows("SELECT json_extract(j.value,'$.n') AS name,sum(CAST(json_extract(j.value,'$.q') AS INTEGER)) AS qty FROM active_sales s,json_each(s.items) j WHERE "+period+" GROUP BY 1 ORDER BY qty DESC,name LIMIT 5",start,end)
   return 'Productos más vendidos · '+label+'\n'+(top.length?top.map((x,i)=>(i+1)+'. '+x.name+' — '+x.qty+' unidades').join('\n'):'No se han registrado ventas en este período.')
  }
  if(finance&&privateRoom){
-  const a=(await rows('SELECT count(*) AS qty,coalesce(sum(total),0) AS total,count(margin) AS known,coalesce(sum(margin),0) AS margin FROM sales WHERE '+period,start,end))[0]
+  const a=(await rows('SELECT count(*) AS qty,coalesce(sum(total),0) AS total,count(margin) AS known,coalesce(sum(margin),0) AS margin FROM active_sales WHERE '+period,start,end))[0]
   const e=(await rows('SELECT coalesce(sum(amount),0) AS expenses,count(*) AS qty FROM expenses WHERE day BETWEEN ? AND ?',start,end))[0]
-  const methods=await rows('SELECT method,sum(total) AS amount,count(*) AS qty FROM sales WHERE '+period+' GROUP BY method ORDER BY amount DESC',start,end)
+  const methods=await rows('SELECT method,sum(total) AS amount,count(*) AS qty FROM active_sales WHERE '+period+' GROUP BY method ORDER BY amount DESC',start,end)
   const full=a.qty===a.known
   return ['Reporte financiero · '+label,'• Ventas registradas (contado y crédito): '+reportMoney(a.total)+' ('+a.qty+' operaciones)','• Costo de mercancía: '+(full?reportMoney(a.total-a.margin):'Pendiente'),'• Ganancia bruta: '+(full?reportMoney(a.margin):'Pendiente'),'• Gastos registrados: '+reportMoney(e.expenses),'• Ganancia neta: '+(full?reportMoney(a.margin-e.expenses):'Pendiente'),...(full?[]:['⚠ '+(a.qty-a.known)+' ventas sin costo registrado al vender. La ganancia parcial conocida es '+reportMoney(a.margin)+'.']),...(methods.length?['','Formas de venta (crédito no equivale a cobro):',...methods.map(x=>'• '+x.method+': '+reportMoney(x.amount)+' ('+x.qty+')')]:[]),'','Cifras del punto de venta y gastos registrados, en USD. No incluye operaciones fuera del sistema.'].join('\n')
  }
  return privateRoom?'Puedo consultar reportes de ventas, ganancias, gastos, formas de pago, productos más vendidos, inventario y mensajes pendientes. Escribe por ejemplo: «Reporte de hoy», «Ganancias este mes» o «Ventas 2026-12».':'Puedo consultar existencias, productos más vendidos por unidades y conversaciones pendientes. Escribe «Inventario», «Productos más vendidos del mes» o «Mensajes pendientes».'
 }
-const storeHandler={async fetch(request,env){
+const storeHandler={async fetch(request,env,ctx){
  const url=new URL(request.url), path=url.pathname, db=env.DB
  if(['GET','HEAD'].includes(request.method)){
-  if(/^\/media\/(solo4|runfalcon)\.mp4$/.test(path))return env.ASSETS.fetch(request)
-  if(path==='/manifest.webmanifest')return new Response(JSON.stringify({id:'/',name:'Tu Encarguito',short_name:'Tu Encarguito',description:'Tu Encarguito USA · Valera',lang:'es-VE',start_url:'/',scope:'/',display:'standalone',background_color:'#f3f5f8',theme_color:'#f3f5f8',icons:[192,512].map(n=>({src:'/app-icon-'+n+'.png?v=2',sizes:n+'x'+n,type:'image/png',purpose:'any'}))}),{headers:{'content-type':'application/manifest+json;charset=utf-8','cache-control':'public,max-age=300'}})
+  if(path==='/scanner.js')return env.ASSETS.fetch(new Request(url,{method:request.method}))
+  if(/^\/foto-producto\/[a-f0-9-]{36}$/.test(path)){
+   const row=await db.prepare('SELECT jpeg_base64 FROM product_photos WHERE id=?').bind(path.slice('/foto-producto/'.length)).first()
+   return row?new Response(request.method==='HEAD'?null:Uint8Array.from(atob(row.jpeg_base64),char=>char.charCodeAt(0)),{headers:{'content-type':'image/jpeg','cache-control':'public,max-age=31536000,immutable','x-content-type-options':'nosniff'}}):fail('Foto no encontrada.',404)
+  }
+  if(path==='/admin-sw.js')return new Response((await env.ASSETS.fetch(request)).body,{headers:{'content-type':'text/javascript; charset=utf-8','cache-control':'no-cache','service-worker-allowed':'/'}})
+  if(/^\/media\/(solo4|runfalcon|welcome)\.mp4$/.test(path))return env.ASSETS.fetch(request)
+  if(path==='/manifest.webmanifest')return new Response(JSON.stringify({id:url.searchParams.has('admin')?'/admin':'/',name:url.searchParams.has('admin')?'Tu Encarguito Admin':'Tu Encarguito',short_name:url.searchParams.has('admin')?'Encarguito Admin':'Tu Encarguito',description:'Tu Encarguito USA · Valera',lang:'es-VE',start_url:url.searchParams.has('admin')?'/admin':'/',scope:'/',display:'standalone',background_color:'#f3f5f8',theme_color:'#f3f5f8',icons:[192,512].map(n=>({src:'/app-icon-'+n+'.png?v=2',sizes:n+'x'+n,type:'image/png',purpose:'any'}))}),{headers:{'content-type':'application/manifest+json;charset=utf-8','cache-control':'public,max-age=300'}})
   if(path==='/apple-touch-icon.png')return env.ASSETS.fetch(new Request(new URL('/app-icon-180.png',url),{method:request.method}))
   if(/^\/app-icon-(180|192|512)\.png$/.test(path))return env.ASSETS.fetch(new Request(url,{method:request.method}))
  }
@@ -106,12 +140,19 @@ const storeHandler={async fetch(request,env){
  const owner=!!email&&owners.includes(email)
  const role=owner?'owner':email&&!path.startsWith('/foto/')?(await db.prepare('SELECT role FROM staff WHERE email=?').bind(email).first())?.role||'':''
  const admin=['owner','manager','cashier'].includes(role),support=owner||role==='manager'
+ if(path==='/api/admin-backup-codes'){
+  if(!admin||request.method!=='POST'||request.headers.get('origin')!==url.origin||request.headers.get('content-type')!=='application/json')return fail('Acceso restringido.',403)
+  return createBackupCodes(request,env,email)
+ }
+ if(path.startsWith('/api/admin-push/'))return adminPushRoute(request,env,url,role,email)
+ if(path.startsWith('/api/shop/'))return commerceRoute(request,env,url,{owner,email},ctx)
  const visitor=request.headers.get('x-visitor')||''
+ if(path.startsWith('/api/customer-push/'))return customerPushRoute(request,env,url,visitor)
  const hasKey=/^[a-f0-9-]{72}$/.test(visitor)
  const now=Date.now()
  const rows=async(s,...args)=>(await db.prepare(s).bind(...args).all()).results
  const allowedRoom=room=>admin&&(room==='team'||(owner&&room==='owners'))
- const roomMessages=async room=>json((await rows('SELECT id,sender,body,ts,bot FROM ai_messages WHERE room=? ORDER BY id DESC LIMIT 100',room)).reverse().map(({sender,...m})=>({...m,sender:m.bot?'Encarguito AI':sender.split('@')[0]})))
+ const roomMessages=async room=>json((await rows('SELECT id,sender,body,ts,bot FROM ai_messages WHERE room=? ORDER BY id DESC LIMIT 100',room)).reverse().map(({sender,...m})=>({...m,sender:m.bot?'Encarguito AI':owners.includes(sender)?'Daniela Avallone':sender.split('@')[0]})))
  const chatLog=async id=>json((await rows('SELECT id,agent,body,ts FROM messages WHERE thread=? ORDER BY id DESC LIMIT 150',id)).reverse())
  if(request.method==='GET'){
   if(path==='/api/ai'){
@@ -124,7 +165,7 @@ const storeHandler={async fetch(request,env){
    return json(owner?data:data.map(({cost_cents,...safe})=>safe))
   }
   if(path==='/api/accounts'&&support){
-   const sales=await rows("SELECT s.id,s.created,s.credit_due AS due,s.customer_json AS customer,round(s.total*100) AS total_cents,'sale' AS kind,coalesce((SELECT sum(amount) FROM account_payments p WHERE p.kind='sale' AND p.target=s.id),0) AS paid FROM sales s WHERE s.method='Crédito' ORDER BY s.credit_due")
+   const sales=await rows("SELECT s.id,s.created,s.credit_due AS due,s.customer_json AS customer,round(s.total*100) AS total_cents,'sale' AS kind,coalesce((SELECT sum(amount) FROM account_payments p WHERE p.kind='sale' AND p.target=s.id),0) AS paid FROM active_sales s WHERE s.method='Crédito' ORDER BY s.credit_due")
    const orders=await rows("SELECT e.id,e.created,e.expected AS due,e.customer,e.phone,e.total_cents,'encargo' AS kind,coalesce((SELECT sum(amount) FROM account_payments p WHERE p.kind='encargo' AND p.target=e.id),0) AS paid FROM encargos e WHERE e.status<>'cancelled' ORDER BY e.expected")
    return json([...sales.map(x=>({...x,customer:JSON.parse(x.customer||'{}')})),...orders.map(x=>({...x,customer:{name:x.customer,phone:x.phone}}))])
   }
@@ -149,13 +190,13 @@ const storeHandler={async fetch(request,env){
    if(day){if(!/^\d{4}-\d{2}-\d{2}$/.test(day))return fail('Fecha inválida.');conditions.push("substr(datetime(s.created,'-4 hours'),1,10)=?");params.push(day)}
    if(q){conditions.push("(instr(lower(s.id),lower(?))>0 OR instr(lower(coalesce(s.customer_json,'')),lower(?))>0 OR instr('TE-'||printf('%06d',r.number),upper(?))>0)");params.push(q,q,q)}
    const where=conditions.length?'WHERE '+conditions.join(' AND '):''
-   return json(await rows('SELECT s.id,s.created,s.total,s.method,s.customer_json,r.number FROM sales s LEFT JOIN receipts r ON r.sale_id=s.id '+where+' ORDER BY s.created DESC LIMIT 100',...params))
+   return json(await rows('SELECT s.id,s.created,s.total,s.method,s.customer_json,r.number,EXISTS(SELECT 1 FROM sale_changes c WHERE c.sale_id=s.id AND c.action=\'void\') AS voided FROM sales s LEFT JOIN receipts r ON r.sale_id=s.id '+where+' ORDER BY s.created DESC LIMIT 100',...params))
   }
   if(path==='/api/cash-summary'&&admin){
    const day=url.searchParams.get('day')||new Date(now-14400000).toISOString().slice(0,10)
    if(!/^\d{4}-\d{2}-\d{2}$/.test(day))return fail('Fecha inválida.')
    const filter="substr(datetime(created,'-4 hours'),1,10)=?"+(role==='cashier'?' AND seller=?':'')
-   const sales=await rows("SELECT method,count(*) AS qty,sum(total) AS amount FROM sales WHERE method<>'Crédito' AND "+filter+" GROUP BY method",day,...(role==='cashier'?[email]:[]))
+   const sales=await rows("SELECT method,count(*) AS qty,sum(total) AS amount FROM active_sales WHERE method<>'Crédito' AND "+filter+" GROUP BY method",day,...(role==='cashier'?[email]:[]))
    const payments=await rows("SELECT method,count(*) AS qty,sum(amount)/100.0 AS amount FROM account_payments WHERE "+filter+" GROUP BY method",day,...(role==='cashier'?[email]:[]))
    const combined=new Map()
    for(const m of [...sales,...payments]){const old=combined.get(m.method)||{method:m.method,qty:0,amount:0};old.qty+=m.qty;old.amount+=m.amount;combined.set(m.method,old)}
@@ -166,7 +207,8 @@ const storeHandler={async fetch(request,env){
    const row=await db.prepare('SELECT s.id,s.created,s.items,s.total,s.method,s.customer_json,s.payment_json,s.subtotal,s.discount,s.credit_due,r.number,s.seller FROM sales s LEFT JOIN receipts r ON r.sale_id=s.id WHERE s.id=?').bind(id).first()
    if(!row||role==='cashier'&&row.seller!==email)return fail('Comprobante no disponible.',404)
    const paid=row.method==='Crédito'?(await db.prepare("SELECT coalesce(sum(amount),0) AS paid FROM account_payments WHERE kind='sale' AND target=?").bind(id).first()).paid:null
-   return json({...row,credit_paid:paid,customer:row.customer_json?JSON.parse(row.customer_json):null,payment:row.payment_json?JSON.parse(row.payment_json):null,customer_json:undefined,payment_json:undefined,seller:undefined})
+   const audit=await rows('SELECT action,changed_at,reason FROM sale_changes WHERE sale_id=? ORDER BY changed_at DESC',id)
+   return json({...row,voided:audit.some(x=>x.action==='void'),revision:audit.length,changes:owner?audit:undefined,credit_paid:paid,customer:row.customer_json?JSON.parse(row.customer_json):null,payment:row.payment_json?JSON.parse(row.payment_json):null,customer_json:undefined,payment_json:undefined,seller:undefined})
   }
   if(path==='/api/chat'){
    if(!hasKey)return fail('Inicia el chat.',403)
@@ -179,16 +221,17 @@ const storeHandler={async fetch(request,env){
   if(path==='/api/finance'&&owner){
    const month=url.searchParams.get('month')||''
    if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))return fail()
-   const data=await rows("SELECT substr(datetime(created,'-4 hours'),1,10) AS day,count(*) AS qty,sum(total) AS amount,sum(margin) AS profit,count(margin) AS known FROM sales WHERE strftime('%Y-%m',created,'-4 hours')=? GROUP BY day ORDER BY day",month)
-   const methods=await rows("SELECT method,count(*) AS qty,sum(total) AS amount FROM sales WHERE strftime('%Y-%m',created,'-4 hours')=? GROUP BY method ORDER BY amount DESC",month)
+   const data=await rows("SELECT substr(datetime(created,'-4 hours'),1,10) AS day,count(*) AS qty,sum(total) AS amount,sum(margin) AS profit,count(margin) AS known FROM active_sales WHERE strftime('%Y-%m',created,'-4 hours')=? GROUP BY day ORDER BY day",month)
+   const methods=await rows("SELECT method,count(*) AS qty,sum(total) AS amount FROM active_sales WHERE strftime('%Y-%m',created,'-4 hours')=? GROUP BY method ORDER BY amount DESC",month)
    const expenses=await rows("SELECT * FROM expenses WHERE substr(day,1,7)=? ORDER BY day DESC,id",month)
-   const sales=await rows("SELECT id,created,total,method,seller,margin,items FROM sales WHERE strftime('%Y-%m',created,'-4 hours')=? ORDER BY created DESC LIMIT 100",month)
-   return json({days:data,methods,expenses,sales})
+   const sales=await rows("SELECT id,created,total,method,seller,margin,items FROM active_sales WHERE strftime('%Y-%m',created,'-4 hours')=? ORDER BY created DESC LIMIT 100",month)
+   const payroll=await rows("SELECT id,employee,kind,day,period,amount,method,reference,voided_at,void_reason FROM employee_payments WHERE substr(day,1,7)=? ORDER BY day DESC,created_at DESC",month)
+   return json({days:data,methods,expenses,sales,payroll})
   }
   if(path==='/api/report'&&owner){
    const period=url.searchParams.get('month')||''
    if(!/^\d{4}-\d{2}$/.test(period))return fail()
-   return json(await rows("SELECT substr(datetime(created,'-4 hours'),1,10) AS day, count(*) AS qty, sum(total) AS amount, sum(margin) AS profit, count(margin) AS known FROM sales WHERE strftime('%Y-%m',created,'-4 hours')=? GROUP BY day ORDER BY day DESC",period))
+   return json(await rows("SELECT substr(datetime(created,'-4 hours'),1,10) AS day, count(*) AS qty, sum(total) AS amount, sum(margin) AS profit, count(margin) AS known FROM active_sales WHERE strftime('%Y-%m',created,'-4 hours')=? GROUP BY day ORDER BY day DESC",period))
   }
   if(path.startsWith('/foto/')){
    const key=path.slice(6)
@@ -201,22 +244,27 @@ const storeHandler={async fetch(request,env){
   }
   if(path==='/admin'&&!email)return Response.redirect(new URL('/login',url),302)
   if(path==='/admin'&&!admin)return new Response('Acceso reservado al equipo. Inicia sesión con el correo registrado por la tienda.',{status:403})
-  if(path==='/'||path==='/admin')return new Response(path==='/'?await storefront(db).catch(()=>page.replace('<!--seo-home-meta-->',seoHomeMeta)):page.replace('<!--seo-home-meta-->','<title>Administración · Tu Encarguito USA</title><meta name="robots" content="noindex,nofollow">'),{headers:{'content-type':'text/html;charset=utf-8','cache-control':'private,no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff',"content-security-policy":"default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' https: data:; object-src 'none'; base-uri 'none'; form-action 'self'"}})
+  if(path==='/'||path==='/admin')return new Response(path==='/'?await storefront(db).catch(()=>page.replace('<!--seo-home-meta-->',seoHomeMeta)):page.replace(/<!--store-intro-->[\s\S]*?<!--end-store-intro-->/,'').replace('name="apple-mobile-web-app-title" content="Tu Encarguito"', 'name="apple-mobile-web-app-title" content="Encarguito Admin"').replace('/manifest.webmanifest','/manifest.webmanifest?admin=1').replace('<!--seo-home-meta-->','<title>Administración · Tu Encarguito USA</title><meta name="robots" content="noindex,nofollow">'),{headers:{'content-type':'text/html;charset=utf-8','cache-control':'private,no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff',"content-security-policy":"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' https: data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'"}})
   if(path==='/api/catalog'){
+   const {version}=await db.prepare("SELECT version||'-'||coalesce((SELECT json_extract(value,'$.revision') FROM shop_settings WHERE key='campaign'),'')||'-'||? AS version FROM catalog_version WHERE id=1").bind(campaignDay()).first()
+   if(url.searchParams.get('since')===String(version))return json({version})
    const items=[...(await inventory(db)).values()]
-   return json({admin,role:role||'',items:owner?items:items.map(({cost,rev,stock,...x})=>admin?{...x,rev,stock}:{...x,stock:stock===null?null:Math.min(stock,1)})})
+   return json({version,admin,role:role||'',items:owner?items:items.map(({cost,rev,stock,barcode,...x})=>admin?{...x,rev,stock,barcode}:{...x,stock:stock===null?null:Math.min(stock,1)})})
   }
-  if(path==='/api/sales'&&owner)return json((await db.prepare('SELECT * FROM sales ORDER BY created DESC LIMIT 100').all()).results)
+  if(path==='/api/campaign'&&owner)return json(await getCampaign(db))
+  if(path==='/api/sales'&&owner)return json((await db.prepare('SELECT * FROM active_sales ORDER BY created DESC LIMIT 100').all()).results)
   return fail('No encontrado',404)
  }
  if(request.method!=='POST'||request.headers.get('origin')!==url.origin||request.headers.get('content-type')!=='application/json')return fail('Acceso restringido',403)
+ if(path==='/api/product'&&Number(request.headers.get('content-length'))>655000)return fail('La foto ocupa demasiado. Elige una imagen más pequeña.',413)
  const a=await request.json().catch(()=>null)
  if(!a)return fail()
  if(path==='/api/chat'||path==='/api/reply'){
   const agent=path==='/api/reply'
   if(agent?!support:!hasKey)return fail('Acceso restringido',403)
   if(typeof a.body!=='string'||!a.body.trim()||a.body.length>1000)return fail()
-  let t=agent?await db.prepare('SELECT id FROM threads WHERE id=?').bind(a.id||'').first():await db.prepare('SELECT id FROM threads WHERE secret=?').bind(visitor).first()
+  let t=agent?await db.prepare('SELECT id,secret FROM threads WHERE id=?').bind(a.id||'').first():await db.prepare('SELECT id FROM threads WHERE secret=?').bind(visitor).first()
+  const newThread=!t
   if(!t&&agent)return fail()
   const batch=[]
   if(!t){
@@ -226,11 +274,14 @@ const storeHandler={async fetch(request,env){
    batch.push(db.prepare('INSERT INTO threads VALUES(?,?,?,?,?)').bind(t.id,visitor,name,1,now))
   }
   if(!agent&&(await db.prepare('SELECT count(*) AS n FROM messages WHERE thread=? AND agent=0 AND ts>?').bind(t.id,now-60000).first()).n>=15)return fail('Espera un minuto para enviar más mensajes.',429)
-  batch.push(db.prepare('INSERT INTO messages (thread,agent,body,ts) VALUES(?,?,?,?)').bind(t.id,agent?1:0,a.body.trim(),now),db.prepare('UPDATE threads SET pending=?,updated=? WHERE id=?').bind(agent?0:1,now,t.id))
+  batch.push(db.prepare('INSERT INTO messages (thread,agent,body,ts) VALUES(?,?,?,?)').bind(t.id,agent?(owner?1:2):0,a.body.trim(),now),db.prepare('UPDATE threads SET pending=?,updated=? WHERE id=?').bind(agent?0:1,now,t.id))
   await db.batch(batch)
+  if(!agent)queueAdminPush(ctx,env,newThread?'conversation':'message')
+  else queueCustomerReply(ctx,env,t.secret)
   return chatLog(t.id)
  }
  if(!admin)return fail('Acceso restringido',403)
+ if(path==='/api/sale-correction')return owner?correctSale(db,a,email):fail('Acceso restringido',403)
  if(path==='/api/customer'&&support){
   const names=['name','document','phone','address']
   if(names.some(k=>typeof a[k]!=='string'||a[k].length>(k==='address'?250:120))||!a.name.trim()||!(a.document.trim()||a.phone.trim()))return fail('Indica nombre y cédula o teléfono.')
@@ -267,7 +318,7 @@ const storeHandler={async fetch(request,env){
   const exists=await db.prepare('SELECT id,target,kind FROM account_payments WHERE id=?').bind(a.key).first()
   if(exists)return exists.target===a.id&&exists.kind===a.kind?json({ok:true}):fail('Abono no válido.')
   const cents=Math.round(a.amount*100)
-  const source=a.kind==='sale'?"SELECT round(total*100) AS total FROM sales WHERE id=? AND method='Crédito'":"SELECT total_cents AS total FROM encargos WHERE id=? AND status<>'cancelled'"
+  const source=a.kind==='sale'?"SELECT round(total*100) AS total FROM active_sales WHERE id=? AND method='Crédito'":"SELECT total_cents AS total FROM encargos WHERE id=? AND status<>'cancelled'"
   const result=await db.prepare("INSERT INTO account_payments (id,kind,target,amount,method,reference,created,seller) SELECT ?,?,?,?,?,?,?,? WHERE ? <= ((SELECT total FROM ("+source+")) - (SELECT coalesce(sum(amount),0) FROM account_payments WHERE kind=? AND target=?))").bind(a.key,a.kind,a.id,cents,a.method,a.reference.trim(),new Date(now).toISOString(),email,cents,a.id,a.kind,a.id).run()
   if(!result.meta.changes)return fail('El abono excede el saldo o la cuenta no está disponible.')
   return json({ok:true})
@@ -285,9 +336,36 @@ const storeHandler={async fetch(request,env){
  if(path==='/api/team'&&owner){
   const who=String(a.email||'').trim().toLowerCase()
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(who)||who.length>180||owners.includes(who))return fail('Indica otro correo válido.')
-  if(a.role==='remove')await db.batch([db.prepare('DELETE FROM staff WHERE email=?').bind(who),db.prepare('DELETE FROM auth_sessions WHERE email=?').bind(who),db.prepare('DELETE FROM auth_invites WHERE email=?').bind(who),db.prepare('DELETE FROM auth_accounts WHERE email=?').bind(who)])
+  if(a.role==='remove')await db.batch([db.prepare('DELETE FROM staff WHERE email=?').bind(who),db.prepare('DELETE FROM auth_sessions WHERE email=?').bind(who),db.prepare('DELETE FROM auth_invites WHERE email=?').bind(who),db.prepare('DELETE FROM auth_backup_codes WHERE email=?').bind(who),db.prepare('DELETE FROM auth_accounts WHERE email=?').bind(who)])
   else if(['manager','cashier'].includes(a.role))await db.prepare('INSERT INTO staff VALUES(?,?) ON CONFLICT(email) DO UPDATE SET role=excluded.role').bind(who,a.role).run()
   else return fail()
+  return json({ok:true})
+ }
+ if(path==='/api/employee-payment'&&owner){
+  const {id,day,period,amount,kind,method}=a
+  const employee=typeof a.employee==='string'?a.employee.trim():''
+  const reference=typeof a.reference==='string'?a.reference.trim():''
+  if(typeof id!=='string'||!(/^[a-f0-9-]{36}$/i.test(id))||!employee||employee.length>80||!validDay(day)||day>campaignDay()||typeof period!=='string'||!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)||!validPrice(amount)||!['Sueldo','Adelanto','Bono','Comisión','Otro'].includes(kind)||!paymentMethods.includes(method)||reference.length>120)return fail('Completa los datos del pago y revisa la fecha y el monto.')
+  const old=await db.prepare('SELECT * FROM employee_payments WHERE id=?').bind(id).first()
+  if(old){
+   if(old.employee!==employee||old.day!==day||old.period!==period||old.amount!==amount||old.kind!==kind||old.method!==method||old.reference!==reference)return fail('El registro ya existe con otros datos.',409)
+   return json({ok:true})
+  }
+  await db.batch([
+   db.prepare('INSERT OR IGNORE INTO employee_payments(id,employee,kind,day,period,amount,method,reference,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)').bind(id,employee,kind,day,period,amount,method,reference,email,new Date().toISOString()),
+   db.prepare("INSERT OR IGNORE INTO expenses(id,day,label,amount) SELECT id,day,'Personal · '||kind||' · '||employee,amount FROM employee_payments WHERE id=? AND voided_at IS NULL").bind(id)
+  ])
+  return json({ok:true})
+ }
+ if(path==='/api/employee-payment-void'&&owner){
+  const reason=typeof a.reason==='string'?a.reason.trim():''
+  if(typeof a.id!=='string'||!(/^[a-f0-9-]{36}$/i.test(a.id))||!reason||reason.length>200)return fail('Indica el motivo de la anulación.')
+  const old=await db.prepare('SELECT voided_at FROM employee_payments WHERE id=?').bind(a.id).first()
+  if(!old)return fail('Pago no encontrado.',404)
+  await db.batch([
+   db.prepare('UPDATE employee_payments SET voided_at=?,voided_by=?,void_reason=? WHERE id=? AND voided_at IS NULL').bind(new Date().toISOString(),email,reason,a.id),
+   db.prepare('DELETE FROM expenses WHERE id=? AND EXISTS(SELECT 1 FROM employee_payments WHERE id=? AND voided_at IS NOT NULL)').bind(a.id,a.id)
+  ])
   return json({ok:true})
  }
  if(path==='/api/expense'&&owner){
@@ -295,12 +373,21 @@ const storeHandler={async fetch(request,env){
   await db.prepare('INSERT INTO expenses VALUES(?,?,?,?)').bind(crypto.randomUUID(),a.day,a.label.trim(),a.amount).run()
   return json({ok:true})
  }
- if(!owner&&!(path==='/api/stock' &&support)&&path!=='/api/sale')return fail('Acceso restringido',403)
+ if(!owner&&!(['/api/stock','/api/barcode'].includes(path)&&support)&&path!=='/api/sale')return fail('Acceso restringido',403)
  const items=await inventory(db)
+ if(path==='/api/campaign'&&owner)return saveCampaign(db,a,items)
+ if(path==='/api/barcode'){
+  const item=items.get(a.id),barcode=barcodeKey(a.barcode)
+  if(!item||!/^[A-Z0-9._-]{3,64}$/.test(barcode))return fail('Elige un producto y revisa el código.')
+  if([...items.values()].some(other=>other.id!==item.id&&barcodeKey(other.barcode)===barcode))return fail('El código pertenece a otro producto.',409)
+  if(item.barcode&&barcodeKey(item.barcode)!==barcode)return fail('El producto ya tiene un código. Edítalo en Inventario si hace falta corregirlo.',409)
+  const result=await db.prepare('INSERT INTO products (id,n,c,p,img,stock,promo,rev,cost,barcode) VALUES(?,?,?,?,?,?,?,1,?,?) ON CONFLICT(id) DO UPDATE SET barcode=excluded.barcode,rev=products.rev+1 WHERE products.rev=?').bind(item.id,item.n,item.c,item.p,item.img,item.stock,item.campaignPercent?item.manualPromo:item.promo,item.cost??null,barcode,item.rev).run()
+  return result.meta.changes?json({barcode}):fail('El catálogo cambió. Actualiza y vuelve a escanear.',409)
+ }
  if(path==='/api/stock'){
   const x=items.get(a.id)
   if(!x||x.rev!==a.rev||!Number.isInteger(a.stock)||a.stock<0||a.stock>100000)return fail('Revisa las existencias y actualiza la página.')
-  const r=await db.prepare('INSERT INTO products (id,n,c,p,img,stock,promo,rev) VALUES(?,?,?,?,?,?,?,1) ON CONFLICT(id) DO UPDATE SET stock=excluded.stock,rev=products.rev+1 WHERE products.rev=?').bind(x.id,x.n,x.c,x.p,x.img,a.stock,x.promo,x.rev).run()
+  const r=await db.prepare('INSERT INTO products (id,n,c,p,img,stock,promo,rev) VALUES(?,?,?,?,?,?,?,1) ON CONFLICT(id) DO UPDATE SET stock=excluded.stock,rev=products.rev+1 WHERE products.rev=?').bind(x.id,x.n,x.c,x.p,x.img,a.stock,x.campaignPercent?x.manualPromo:x.promo,x.rev).run()
   return r.meta.changes?json({ok:true}):fail('Actualiza la página.',409)
  }
  if(path==='/api/product'){
@@ -309,10 +396,23 @@ const storeHandler={async fetch(request,env){
   const old=items.get(a.id)
   if((a.id&&!old)||(old&&old.rev!==a.rev))return fail('El catálogo cambió. Actualiza la página.',409)
   if(typeof a.n!=='string'||!a.n.trim()||a.n.length>120||!categories.includes(a.c)||!validPrice(a.p)||!(a.promo===null||validPrice(a.promo)&&a.promo<a.p)||!(a.stock===null||Number.isInteger(a.stock)&&a.stock>=0&&a.stock<=100000))return fail()
-  if(typeof a.img!=='string'||a.img.length>1500||!(old&&a.img===old.img||/^https:\/\/[^\s]+$/i.test(a.img)&&URL.canParse(a.img)))return fail('Usa un enlace HTTPS de la foto.')
+  const photo=a.photo?decodeProductPhoto(a.photo):null
+  if(a.photo&&!photo)return fail('No se pudo leer la foto o supera el tamaño permitido.')
+  const photoId=photo?crypto.randomUUID():null
+  const image=photoId?'/foto-producto/'+photoId:String(a.img||'').trim()
+  if(!photo&&(image.length>1500||!(old&&image===old.img||/^https:\/\/[^\s]+$/i.test(image)&&URL.canParse(image))))return fail('Toma o elige una foto, o agrega un enlace HTTPS.')
   const id=old?.id||crypto.randomUUID()
-  const result=await db.prepare('INSERT INTO products (id,n,c,p,img,stock,promo,rev,cost) VALUES(?,?,?,?,?,?,?,1,?) ON CONFLICT(id) DO UPDATE SET cost=excluded.cost,n=excluded.n,c=excluded.c,p=excluded.p,img=excluded.img,stock=excluded.stock,promo=excluded.promo,rev=products.rev+1 WHERE products.rev=?').bind(id,a.n.trim(),a.c,a.p,a.img,a.stock,a.promo,a.cost??null,old?.rev||0).run()
-  return result.meta.changes?json({id}):fail('Actualiza el catálogo.',409)
+  const barcode=a.barcode===undefined?old?.barcode||null:barcodeKey(a.barcode)||null
+  if(barcode&&!/^[a-z0-9._-]{3,64}$/i.test(barcode))return fail('Revisa el código de barras.')
+  if(barcode&&[...items.values()].some(item=>item.id!==id&&barcodeKey(item.barcode)===barcode))return fail('Ese código ya está asignado.',409)
+  const saveProduct=db.prepare('INSERT INTO products (id,n,c,p,img,stock,promo,rev,cost,barcode) VALUES(?,?,?,?,?,?,?,1,?,?) ON CONFLICT(id) DO UPDATE SET barcode=excluded.barcode,cost=excluded.cost,n=excluded.n,c=excluded.c,p=excluded.p,img=excluded.img,stock=excluded.stock,promo=excluded.promo,rev=products.rev+1 WHERE products.rev=?').bind(id,a.n.trim(),a.c,a.p,image,a.stock,a.promo,a.cost??null,barcode,old?.rev||0)
+  if(!photo){
+   const result=await saveProduct.run()
+   return result.meta.changes?json({id}):fail('Actualiza el catálogo.',409)
+  }
+  await db.batch([saveProduct,db.prepare('INSERT INTO product_photos SELECT ?,? WHERE EXISTS(SELECT 1 FROM products WHERE id=? AND img=?)').bind(photoId,photo,id,image)])
+  const saved=await db.prepare('SELECT 1 AS ok FROM product_photos WHERE id=?').bind(photoId).first()
+  return saved?json({id}):fail('Actualiza el catálogo.',409)
  }
  if(path==='/api/sale'){
   if(!/^[0-9a-f-]{36}$/.test(a.id)||!([...paymentMethods,'Crédito']).includes(a.method)||!Array.isArray(a.lines)||!a.lines.length||a.lines.length>35)return fail()
@@ -339,9 +439,10 @@ const storeHandler={async fetch(request,env){
    if(!x||seen.has(l.id)||!Number.isInteger(q)||q<1||q>99||x.rev!==l.rev||x.stock!==null&&q>x.stock)return fail('Revisa las cantidades o actualiza el catálogo.',409)
    seen.add(l.id)
    const price=x.promo??x.p
+   if(l.price!=null&&l.price!==price)return fail('Cambió el precio. Actualiza el catálogo antes de cobrar.',409)
    if(x.cost==null)known=false;else margin+=(Math.round(price*100)-Math.round(x.cost*100))*q
    total+=Math.round(price*100)*q
-   lines.push({id:x.id,n:x.n,q,price})
+   lines.push({id:x.id,n:x.n,q,price,stockDebited:x.stock!==null})
    if(x.stock!==null)batch.push(db.prepare('UPDATE products SET stock=CASE WHEN rev=? THEN stock-? ELSE -1 END,rev=rev+1 WHERE id=?').bind(x.rev,q,x.id))
   }
   const subtotal=total,discountCents=Math.round(total*discount/100)
@@ -371,7 +472,7 @@ const storeHandler={async fetch(request,env){
   const cash=a.method.startsWith('Efectivo')
   const received=p.received==null?due:Number(p.received)
   if(cash&&(!Number.isFinite(received)||received<due||received>1e12||Math.abs(received*100-Math.round(received*100))>.001))return fail('El efectivo recibido debe cubrir el total.')
-  const payment={currency,rate,...rateInfo,reference,received:cash?received:null,change:cash?Math.round((received-due)*100)/100:null,amount:due}
+  const payment={currency,rate,...rateInfo,reference,store:await storeProfile(db),received:cash?received:null,change:cash?Math.round((received-due)*100)/100:null,amount:due}
   if(customer&&!customer.id&&(customer.document||customer.phone)){
    const knownCustomer=await db.prepare("SELECT id FROM customers WHERE (document<>'' AND document=?) OR (phone<>'' AND phone=?) LIMIT 1").bind(customer.document,customer.phone).first()
    customer.id=knownCustomer?.id||crypto.randomUUID()
@@ -387,17 +488,17 @@ const storeHandler={async fetch(request,env){
 }}
 
 // Only public storefront pages and photos on the official domain may be indexed.
-export default {async fetch(request,env){
+export default {async fetch(request,env,ctx){
  const url=new URL(request.url),path=url.pathname
  // Keep every public entry point on the same HTTPS origin.
  if(url.hostname==='tuencargito.com'||(url.hostname===SEO_HOST&&url.protocol!=='https:')){
   url.hostname=SEO_HOST;url.protocol='https:';url.port=''
   return new Response(null,{status:308,headers:{Location:url.href,'cache-control':'public,max-age=3600'}})
  }
- const publicPage=path==='/'||path==='/catalogo'||path==='/robots.txt'||path==='/sitemap.xml'||path.startsWith('/foto/')||path.startsWith('/producto/')
+ const publicPage=path==='/'||path==='/catalogo'||path==='/robots.txt'||path==='/sitemap.xml'||path.startsWith('/foto/')||path.startsWith('/foto-producto/')||path.startsWith('/producto/')
  const shareImage=path==='/app-icon-512.png'
  const routed=request.method==='HEAD'&&publicPage?new Request(request.url,{method:'GET',headers:request.headers}):request
- const response=await storeHandler.fetch(routed,env)
+ const response=await storeHandler.fetch(routed,env,ctx)
  const headers=new Headers(response.headers)
  if(url.hostname!==SEO_HOST||(!publicPage&&!shareImage)||response.status>=400)headers.set('X-Robots-Tag','noindex, nofollow')
  return new Response(request.method==='HEAD'?null:response.body,{status:response.status,statusText:response.statusText,headers})
