@@ -66,7 +66,69 @@ async function storefront(db){
  return page.replace('<!--first-products-->',()=>cards).replace('<!--seo-home-meta-->',seoHomeMeta)
 }
 const reportMoney=n=>'$'+Number(n||0).toFixed(2)
+// 0 cliente, 1 propietaria, 2 equipo, 3 asistente, 4 solicitud de atención personal.
 const normalize=q=>q.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+const shopWords=s=>normalize(s).replace(/(\d),(\d)/g,'$1.$2').replace(/[^a-z0-9.]+/g,' ').replace(/\.(?!\d)/g,' ').trim().split(/\s+/).filter(Boolean)
+const shopStop=new Set(shopWords('yo mira oye disculpa buenas epa hola holaa buenas buenos dia dias tardes noches chamo chama vale pana por favor gracias busco buscando quiero necesito quisiera queria tienes tienen hay tendran me interesa estoy viendo conseguir tienen queda quedan disponible disponibles disponibilidad precio precio vale cuestan cuesta cuanto cuestan salen sale a como en de la las el los un una unas unos para mi del que estos estas este esta ese esa esos esas si son se estan ver saber dime pasar puedes mostrar muestran mandame foto link enlace comprar talla tallas numero us color modelo marca me gustaria y tambien algun alguna producto productos referencia ref existencia existencias stock averiguar mandar verlos mostrarme pasame ensename mandas envias les comprarlos venta venden vendes saldria saberlo alli ahi porfa aun zapatos zapato zapatillas tenis calzado'))
+function assistantQuery(text){
+ return [...new Set(shopWords(text).filter(x=>!shopStop.has(x)))].slice(0,12)
+}
+async function shopAssistant(text,history,db){
+ const q=shopWords(text).join(' ')
+ const say=body=>({agent:3,body})
+ const hand=reason=>({agent:4,body:reason+' Dejé tu consulta en la bandeja de una especialista. Te responderá por aquí en cuanto esté disponible.'})
+ const greeting='¡Epa! Soy Tu Encarguito AI, el asistente virtual de la tienda. ¿Qué andas buscando? Dime la marca, el modelo o la talla y te ayudo.'
+ if(/\b(especialistas?|persona|humano|humana|asesor|asesora|trabajadora|vendedor|vendedora|encargada|daniela|agente|equipo|reclamo|devolucion|reembolso|problema|queja|reclamar|comprobante|pague|pedido|pedidos|transferi|pago|pagos|hablar con alguien|atencion personal|no entiendo|no me sirve)\b/.test(q))return hand('¡Dale!')
+ if(/^(hola+|epa|buenas|buenos|dias|tardes|noches|chamo|chama|que tal|como estas|saludos|pana| )+$/.test(q))return say(greeting)
+ if(/^(gracias|muchas gracias|listo|ok|chevere|fino|perfecto|mil gracias|gracias vale)$/.test(q))return say('¡A la orden! Si te hace falta algo más, aquí estoy. 😊')
+ if(/\b(direccion|ubicacion|ubicados|quedan ubicados|donde estan|donde queda la tienda|retirar|retiro)\b/.test(q))return say('Estamos en el C.C. Lameda, local 10, en Valera, Trujillo. Puedes elegir retiro en tienda al comprar.')
+ if(/\b(delivery|domicilio)\b/.test(q))return say('¡Claro! En tu bolsa elige delivery a domicilio y marca tu ubicación para revisar el costo antes de confirmar. Si necesitas ayuda, toca «Hablar con una especialista».')
+ if(/\b(horario|abren|cierran|envios|envio|descuento|garantia|reservar|apartar|cambio)\b/.test(q))return hand('El equipo te puede confirmar ese detalle.')
+ const prev=history.find(m=>m.agent===0)
+ const last=history.find(m=>m.agent===3)?.body||''
+ const ref=text.match(/\b(?:TE-|ref[. :]+)([a-f0-9]{8,12})\b/i)?.[1]?.toLowerCase()
+ let urlId=text.match(/\/producto\/([a-zA-Z0-9_-]{8,64})/)?.[1]
+ const linked=[...last.matchAll(/\/producto\/([a-zA-Z0-9_-]{8,64})/g)].map(m=>m[1])
+ if(!urlId&&!ref&&linked.length){
+  const ordinal=q.match(/\b(primer[oa]?|segund[oa]|tercer[oa]?)\b/)?.[1]
+  if(ordinal)urlId=linked[ordinal.startsWith('prim')?0:ordinal.startsWith('seg')?1:2]
+  else if(linked.length===1&&/^(cuanto cuesta|precio|y el precio|esta disponible|hay disponible|pasame el link|quiero comprarlo|lo quiero|lo tienen|como lo compro)$/.test(q))urlId=linked[0]
+ }
+ let terms=assistantQuery(text)
+ let shoes=/\b(zapatos?|zapatillas?|tenis|calzado)\b/.test(q)
+ if(!ref&&!urlId&&!terms.length){
+  if(shoes||/\b(talla|modelo|estos|estas|precio|cuanto|disponible)\b/.test(q)){
+   if(last.includes('¿Qué modelo'))return hand('Vamos a ubicarlo contigo.')
+   return say('¡Claro! ¿Qué modelo buscas? Pásame el nombre o la referencia que aparece en la ficha'+(shoes?' de los zapatos':'')+' y, si la sabes, la talla. Ya te reviso.')
+  }
+  return hand('Quiero darte una respuesta segura.')
+ }
+ const products=await seoPublicProducts(db)
+ const match=(p,keys)=>{const words=shopWords([p.n,p.brand,p.c].join(' '));return keys.every(k=>words.includes(k)||(k.length>4&&k.endsWith('s')&&words.includes(k.slice(0,-1))))}
+ let hits
+ if(ref||urlId)hits=products.filter(p=>urlId?p.id===urlId:p.id.replaceAll('-','').startsWith(ref))
+ else{
+  if(prev&&last.includes('¿Qué modelo')&&/zapato|tenis|calzado/.test(normalize(prev.body)))shoes=true
+  if(prev&&last.includes('¿Qué talla')&&!/\b(busco|quiero otro|cambiar)\b/.test(q)){
+   const previous=assistantQuery(prev.body).filter(x=>!/^\d/.test(x)||!terms.some(t=>/^\d/.test(t)))
+   terms=[...new Set([...previous,...terms])]
+   shoes=shoes||/zapato|tenis|calzado/.test(normalize(prev.body))
+  }
+  if(terms.every(k=>/^(\d+(\.\d+)?|xs|s|m|l|xl|xxl)$/.test(k))&&!shoes)return say('¿Qué modelo o marca buscas en esa talla?')
+  hits=products.filter(p=>(!shoes||p.c==='Calzado')&&match(p,terms))
+ }
+ if(hits.length>1&&linked.length&&/^(en |talla |y en )/.test(q)){
+  const specific=hits.filter(p=>linked.includes(p.id))
+  if(specific.length)hits=specific
+ }
+ if(!hits.length)return hand('No encontré una coincidencia disponible en el catálogo. Puede que el equipo consiga otra opción.')
+ if(hits.length>3)return say('¡Chévere! Encontré '+hits.length+' opciones. ¿Qué talla, color o modelo prefieres? Así te paso el enlace que buscas.')
+ const cards=hits.map(p=>p.n+' · $'+(p.promo??p.p).toFixed(2)+' · '+(p.stock===null?'Existencias por confirmar':'Disponible')+'\nhttps://www.tuencargito.com'+seoId(p.id)).join('\n\n')
+ if(hits.every(p=>p.stock===null))return hand('Mira lo que encontré en el catálogo.\n'+cards+'\n\nFalta confirmar las existencias.')
+ return say((hits.length===1?'¡Aquí lo tienes!':'¡Mira estas opciones!')+'\n'+cards+'\n\nAbre la ficha para ver las fotos o agregarlo a tu bolsa.')
+}
+
+
 function reportPeriod(question,now){
  const today=new Date(now-14400000).toISOString().slice(0,10)
  const shift=n=>new Date(Date.parse(today+'T00:00:00Z')+n*86400000).toISOString().slice(0,10)
@@ -227,7 +289,7 @@ const storeHandler={async fetch(request,env,ctx){
    const me=await db.prepare('SELECT id FROM threads WHERE secret=?').bind(visitor).first()
    return me?chatLog(me.id):json([])
   }
-  if(path==='/api/inbox'&&support)return json(await rows('SELECT id,name,pending,updated FROM threads ORDER BY pending DESC, updated DESC LIMIT 200'))
+  if(path==='/api/inbox'&&support)return json(await rows('SELECT id,name,pending,updated,(SELECT agent FROM messages WHERE thread=threads.id ORDER BY id DESC LIMIT 1) AS lastAgent FROM threads ORDER BY pending DESC, updated DESC LIMIT 200'))
   if(path==='/api/thread'&&support)return chatLog(url.searchParams.get('id')||'')
   if(path==='/api/team'&&owner)return json([...owners.filter(x=>x!==normalizedEmail(env.STORE_OWNER)).map(email=>({email,role:'owner'})),...await rows('SELECT email,role FROM staff ORDER BY email')])
   if(path==='/api/finance'&&owner){
@@ -286,10 +348,19 @@ const storeHandler={async fetch(request,env,ctx){
    batch.push(db.prepare('INSERT INTO threads VALUES(?,?,?,?,?)').bind(t.id,visitor,name,1,now))
   }
   if(!agent&&(await db.prepare('SELECT count(*) AS n FROM messages WHERE thread=? AND agent=0 AND ts>?').bind(t.id,now-60000).first()).n>=15)return fail('Espera un minuto para enviar más mensajes.',429)
-  batch.push(db.prepare('INSERT INTO messages (thread,agent,body,ts) VALUES(?,?,?,?)').bind(t.id,agent?(owner?1:2):0,a.body.trim(),now),db.prepare('UPDATE threads SET pending=?,updated=? WHERE id=?').bind(agent?0:1,now,t.id))
+  const history=agent||newThread?[]:await rows('SELECT id,agent,body,ts FROM messages WHERE thread=? ORDER BY id DESC LIMIT 8',t.id)
+  const takeover=agent||newThread?null:await db.prepare('SELECT agent,ts FROM messages WHERE thread=? AND agent IN (1,2,4) ORDER BY id DESC LIMIT 1').bind(t.id).first()
+  let answer=null
+  if(!agent&&(!takeover||takeover.agent!==4&&now-takeover.ts>86400000&&history[0]?.agent!==0)){
+   try{answer=await shopAssistant(a.body.trim(),history.filter(m=>now-m.ts<1800000),db)}catch{answer={agent:4,body:'No pude consultar el catálogo. Dejé tu pregunta para una especialista.'}}
+  }
+  batch.push(db.prepare('INSERT INTO messages (thread,agent,body,ts) VALUES(?,?,?,?)').bind(t.id,agent?(owner?1:2):0,a.body.trim(),now))
+  // If a staff reply arrived while searching, leave the new question for staff.
+  if(answer)batch.push(db.prepare('INSERT INTO messages(thread,agent,body,ts) SELECT ?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM messages WHERE thread=? AND id>? AND agent IN (1,2,4))').bind(t.id,answer.agent,answer.body,now,t.id,history[0]?.id||0))
+  batch.push(db.prepare('UPDATE threads SET pending=CASE WHEN (SELECT agent FROM messages WHERE thread=? ORDER BY id DESC LIMIT 1) IN (0,4) THEN 1 ELSE 0 END,updated=? WHERE id=?').bind(t.id,now,t.id))
   await db.batch(batch)
-  if(!agent)queueAdminPush(ctx,env,newThread?'conversation':'message')
-  else queueCustomerReply(ctx,env,t.secret)
+  if(agent)queueCustomerReply(ctx,env,t.secret)
+  else if(newThread||answer?.agent!==3||(await db.prepare('SELECT pending FROM threads WHERE id=?').bind(t.id).first()).pending)queueAdminPush(ctx,env,newThread?'conversation':'message')
   return chatLog(t.id)
  }
  if(!admin)return fail('Acceso restringido',403)

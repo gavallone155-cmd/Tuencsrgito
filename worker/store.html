@@ -667,6 +667,18 @@ body.dash .desktopMore{display:none!important}
 .dash dialog:has(#editor) #error{max-height:17dvh;overflow:auto;margin:0}
 .dash dialog #editor .editor-options[open] label{margin-top:8px}
 .dash dialog #editor .editor-options button{min-height:44px}
+#chatlog .assistant{background:#e6f3ff;color:#103c63;max-width:94%;flex-shrink:0}
+#chatlog .assistant small{font-weight:700;color:#184f78}
+#chatlog .assistant a{display:block;color:white;background:#11416c;text-align:center;font-weight:700;padding:11px 8px;margin:8px 0 0;border-radius:10px;text-decoration:none}
+#chatlog .bubble{flex-shrink:0;line-height:1.4}
+#chatlog .assistant a{display:flex;gap:12px;align-items:center;justify-content:center;padding:7px 10px}
+#chatlog .assistant a img{height:46px;width:46px;object-fit:contain;border-radius:7px;background:white}
+#sendchat button.btn{background:#113e69;color:#fff}
+#chatHelp{font-size:14px;min-height:42px;color:#104674;background:#edf6ff;border-radius:10px;font-weight:700}
+#sendchat{gap:8px;min-width:0}
+#sendchat textarea{resize:vertical;min-height:55px}
+#sendchat input,#sendchat textarea{font-size:16px;min-width:0;max-width:100%}
+@media(max-width:500px){#chatlog{max-height:34dvh;padding:7px}.bubble{font-size:14px}}
 </style>
 <div id="adminSplash" role="status"><img src="/app-icon-180.png?v=2" width="62" height="62" alt=""><span>Abriendo el panel de Tu Encarguito…</span></div>
 <div class="bar"><span data-icon="pin"></span>Valera · Retira en el C.C. Lameda, local 10</div>
@@ -953,7 +965,7 @@ function detail(x){
  let photos=[x.img,...x.extra||[]]
  let gallery=photos.length<2?'':'<div class="row gallery">'+photos.map((img,i)=>button('gallery',i,'Foto '+(i+1),'',photo({...x,img}))).join('')+'</div>'
  let related=all.filter(y=>y.id!==x.id&&y.c===x.c&&y.stock!==0).sort((a,b)=>Math.abs(price(a)-price(x))-Math.abs(price(b)-price(x))).slice(0,3)
- modal(x.n,'<button type="button" id="imageZoom" aria-label="Ampliar foto" aria-pressed="false" data-action="imagezoom">'+photo(x,'photo',true).replace('<img ','<img id="mainphoto" ')+'</button>'+gallery+'<div class="row between">'+(admin?amount(x):tilePrice(x))+' <span>'+stock(x)+'</span></div><small>'+x.c+' · Ref. '+x.id.slice(0,8).toUpperCase()+'</small>'+button('add',x.id,'Añadir a mi bolsa','btn red')+'<a class="center text" target="_blank" rel="noopener" href="https://wa.me/584125102502?text='+encodeURIComponent('Hola, quisiera confirmar talla, foto y disponibilidad de '+x.n+' (ref. '+x.id.slice(0,8)+').')+'">Consultar por WhatsApp</a>'+button('share',x.id,'Copiar enlace del producto','text')+(related.length?'<h3>También te puede gustar</h3><div class="related">'+related.map(y=>button('detail',y.id,y.n,'',photo(y)+esc(y.n)+'<br><b>'+usd(price(y))+'</b>')).join('')+'</div>':''))
+ modal(x.n,'<button type="button" id="imageZoom" aria-label="Ampliar foto" aria-pressed="false" data-action="imagezoom">'+photo(x,'photo',true).replace('<img ','<img id="mainphoto" ')+'</button>'+gallery+'<div class="row between">'+(admin?amount(x):tilePrice(x))+' <span>'+stock(x)+'</span></div><small>'+x.c+' · Ref. '+x.id.slice(0,8).toUpperCase()+'</small>'+button('add',x.id,'Añadir a mi bolsa','btn red')+'<a class="center text" target="_blank" rel="noopener" href="https://wa.me/584125102502?text='+encodeURIComponent('Hola, quisiera confirmar talla, foto y disponibilidad de '+x.n+' (ref. '+x.id.slice(0,8)+').')+'">Consultar por WhatsApp</a>'+(admin?'':button('askitem',x.id,'Consultar con Tu Encarguito AI','btn light'))+button('share',x.id,'Copiar enlace del producto','text')+(related.length?'<h3>También te puede gustar</h3><div class="related">'+related.map(y=>button('detail',y.id,y.n,'',photo(y)+esc(y.n)+'<br><b>'+usd(price(y))+'</b>')).join('')+'</div>':''))
  dlg.querySelector('.gallery button')?.setAttribute('aria-pressed','true')
  dlg.scrollTop=0
 }
@@ -1097,7 +1109,8 @@ document.addEventListener('click',async e=>{
  if(['cartplus','cartminus','cartremove'].includes(a)){change(id,a==='cartplus'?1:a==='cartminus'?-1:-bag[id]);return}
  if(a==='printreceipt'){const f=$('receiptFormat').value;document.body.classList.add('print-receipt');document.body.style.setProperty('--receipt-width',f==='58'?'52mm':f==='80'?'74mm':'100%');const st=document.createElement('style');st.textContent='@page{size:'+(['58','80'].includes(f)?'auto':f)+';margin:'+(['58','80'].includes(f)?'2mm':'12mm')+'}';document.head.append(st);try{window.print()}finally{document.body.classList.remove('print-receipt');st.remove()}return}
  if(a==='contact')return contact()
- if(a==='startchat')return await openChat()
+ if(a==='askitem'&&!admin&&map[id])return openChat('',map[id])
+ if(a==='startchat')return await openChat('',null,$('contactName')?.value.trim())
  if(a==='openchat')return await openChat(id)
  if(a==='customer-push'&&!admin)return showCustomerPush()
  if(a==='pos-fast'&&admin&&entries().length){
@@ -1214,7 +1227,7 @@ async function report(month=localDay().slice(0,7)){
  $('month').onchange=e=>{if(e.target.value)report(e.target.value).catch(err=>$('error').textContent=err.message)}
 }
 function contact(){
- modal('Habla con nosotros','<p>¿Buscas una talla o quieres confirmar un envío?</p>'+button('startchat','','Iniciar o continuar chat','btn')+'<label>Tu nombre (opcional)<input id="contactName" autocomplete="given-name" maxlength="70" value="'+esc(shopAccount?.first_name||read('customer',''))+'"></label><a id="contactWhatsApp" class="btn green wa-button" target="_blank" rel="noopener">'+$('footerWhatsApp').querySelector('svg').outerHTML+'Abrir WhatsApp</a>')
+ modal('Habla con nosotros','<p>Tu Encarguito AI te ayuda a buscar productos y precios. También puedes pedir una especialista.</p>'+button('startchat','','Iniciar o continuar chat','btn')+'<label>Tu nombre (opcional)<input id="contactName" autocomplete="given-name" maxlength="70" value="'+esc(shopAccount?.first_name||read('customer',''))+'"></label><a id="contactWhatsApp" class="btn green wa-button" target="_blank" rel="noopener">'+$('footerWhatsApp').querySelector('svg').outerHTML+'Abrir WhatsApp</a>')
  const name=$('contactName'),link=$('contactWhatsApp')
  const update=()=>link.href=waLink(customerGreeting(name.value)+' Tengo una consulta sobre Tu Encarguito.')
  name.oninput=update;update()
@@ -1254,7 +1267,7 @@ async function checkInbox(){
  $('inbox').textContent='Mensajes'+(n?' ('+n+')':'');const sb=$('sidebar')?.querySelector('[data-id=chat]');if(sb)sb.innerHTML=navIcon('chat')+'Mensajes'+(n?' ('+n+')':'')
  $('inbox').classList.toggle('green',!!n)
  document.title=(n?'('+n+') ':'')+'Mensajes · Tu Encarguito'
- if($('threads'))$('threads').innerHTML=list.map(x=>button('openchat',x.id,x.name,'thread',(x.pending?'<strong>Por responder</strong>':'<small>Respondido</small>')+'<b>'+esc(x.name)+'</b><small>'+stamp(x.updated)+'</small>')).join('')||'<p>Todavía no hay conversaciones.</p>'
+ if($('threads'))$('threads').innerHTML=list.map(x=>button('openchat',x.id,x.name,'thread',(x.pending?'<strong>Por responder</strong>':x.lastAgent===3?'<small>Atendido por Tu Encarguito AI</small>':'<small>Respondido</small>')+'<b>'+esc(x.name)+'</b><small>'+stamp(x.updated)+'</small>')).join('')||'<p>Todavía no hay conversaciones.</p>'
  }catch{if($('threads'))$('threads').textContent='No se pudo actualizar la bandeja.'}
 }
 const stamp=t=>new Date(t).toLocaleString('es-VE',{timeZone:'America/Caracas',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})
@@ -1263,7 +1276,15 @@ function drawLog(data){
  if(el.dataset.last===String(data.at(-1)?.id||0))return
  el.dataset.last=data.at(-1)?.id||0
  if(!admin){save('readMsg',Number(el.dataset.last));$('contact').lastChild.nodeValue='Habla con nosotros'}
- el.innerHTML=data.map(m=>'<div class="bubble '+(!!m.agent===admin?'mine':'')+'"><small>'+(m.agent===2?'Equipo de tienda':m.agent?'Daniela Avallone':'Cliente')+' · '+stamp(m.ts)+'</small><div>'+esc(m.body)+'</div></div>').join('')||'<p>Déjanos tu consulta. El equipo puede responder aquí aunque cierres la ventana.</p>'
+ const human=data.slice().reverse().find(m=>[1,2,4].includes(m.agent))
+ const handoff=human&&(human.agent===4||Date.now()-human.ts<86400000||data.at(-1)?.agent===0)
+ if($('chatHelp'))$('chatHelp').hidden=!!handoff
+ el.innerHTML=data.map(m=>{
+  const bot=m.agent===3||m.agent===4
+  const label=bot?'Tu Encarguito AI':m.agent===2?'Equipo de tienda':m.agent?'Daniela Avallone':'Cliente'
+  const body=bot?m.body.split('\n').map(line=>/^https:\/\/www\.tuencargito\.com\/producto\/[a-zA-Z0-9_-]+$/.test(line)?'<a target="_blank" rel="noopener" href="'+esc(line)+'">'+(map[line.split('/').pop()]?.img?photo(map[line.split('/').pop()]):'')+'Ver producto</a>':esc(line)).join('\n'):esc(m.body)
+  return '<div class="bubble '+(bot?'assistant':!!m.agent===admin?'mine':'')+'"><small>'+label+' · '+stamp(m.ts)+'</small><div>'+body+'</div></div>'
+ }).join('')||(admin?'<p>Sin mensajes.</p>':'<div class="bubble assistant"><small>Tu Encarguito AI</small><div>¡Epa! Soy el asistente virtual de Tu Encarguito. ¿Qué andas buscando? Dime el nombre del producto o la marca y la talla.</div></div>')
  el.scrollTop=el.scrollHeight
 }
 async function refreshLog(){
@@ -1272,16 +1293,23 @@ async function refreshLog(){
  try{const data=await api(admin?'thread?id='+selected:'chat');if(seq===selected&&!chatBusy)drawLog(data)}
  catch{if($('chatlog'))$('error').textContent='No se pudo actualizar la conversación.'}
 }
-async function openChat(id=''){
+async function openChat(id='',item=null,customerName=''){
  selected=id
  if(!admin)getChatVisitor()
  const name=admin?inbox.find(x=>x.id===id)?.name:'Habla con nosotros'
- modal(name||'Mensajes',(admin?button('inbox','','Volver a mensajes','text'):'')+'<div role="log" aria-live="polite" id="chatlog"></div><form class="stack" id="sendchat">'+(admin?'':'<input name="name" placeholder="Tu nombre" aria-label="Tu nombre" maxlength="50" required value="'+esc(read('customer',''))+'">')+'<textarea aria-label="Mensaje" name="body" required maxlength="1000" rows="2" placeholder="Escribe un mensaje…"></textarea><button class="btn">Enviar mensaje</button></form>'+(admin?'':button('customer-push','','Avisos de las respuestas','text')+'<small>Vuelve a este chat desde el mismo navegador para leer la respuesta.</small>'))
+ modal(name||'Mensajes',(admin?button('inbox','','Volver a mensajes','text'):'')+'<div role="log" aria-live="polite" id="chatlog"></div><form class="stack" id="sendchat">'+(admin?'':'<input name="name" placeholder="Tu nombre (opcional)" aria-label="Tu nombre" maxlength="50" value="'+esc((customerName||shopAccount?.first_name||read('customer','')).slice(0,50))+'">')+'<textarea aria-label="Mensaje" name="body" required maxlength="1000" rows="2" placeholder="Escribe un mensaje…"></textarea><button class="btn">Enviar mensaje</button></form>'+(admin?'':'<button type="button" id="chatHelp">Hablar con una especialista</button>'+button('customer-push','','Avisos de las respuestas','text')+'<small>Vuelve a este chat desde el mismo navegador para leer la respuesta.</small>'))
+ const chatForm=$('sendchat')
+ if(item)chatForm.elements.body.value='¿Está disponible '+item.n+'? Ref. '+item.id.slice(0,8)
+ if(!admin)$('chatHelp').onclick=()=>{
+  if(chatBusy)return
+  chatForm.elements.body.value=('Quiero hablar con una especialista. '+chatForm.elements.body.value).slice(0,1000)
+  chatForm.requestSubmit()
+ }
  $('sendchat').onsubmit=async e=>{
  e.preventDefault();if(chatBusy)return
  const form=e.target,a=Object.fromEntries(new FormData(form));chatBusy=true;form.querySelector('button').disabled=true
  try{
- const data=await api(admin?'reply':'chat',{...a,id})
+ const data=await api(admin?'reply':'chat',{...a,id,name:a.name?.trim()||'Visitante'})
  if(!admin)save('customer',a.name)
  if(form.isConnected){form.elements.body.value='';$('error').textContent='';drawLog(data)}
  if(admin)checkInbox()
