@@ -128,7 +128,7 @@ const storeHandler={async fetch(request,env,ctx){
    return row?new Response(request.method==='HEAD'?null:Uint8Array.from(atob(row.jpeg_base64),char=>char.charCodeAt(0)),{headers:{'content-type':'image/jpeg','cache-control':'public,max-age=31536000,immutable','x-content-type-options':'nosniff'}}):fail('Foto no encontrada.',404)
   }
   if(path==='/admin-sw.js')return new Response((await env.ASSETS.fetch(request)).body,{headers:{'content-type':'text/javascript; charset=utf-8','cache-control':'no-cache','service-worker-allowed':'/'}})
-  if(/^\/media\/(solo4|runfalcon)\.mp4$/.test(path))return env.ASSETS.fetch(request)
+  if(/^\/media\/(solo4|runfalcon|welcome)\.mp4$/.test(path))return env.ASSETS.fetch(request)
   if(path==='/manifest.webmanifest')return new Response(JSON.stringify({id:url.searchParams.has('admin')?'/admin':'/',name:url.searchParams.has('admin')?'Tu Encarguito Admin':'Tu Encarguito',short_name:url.searchParams.has('admin')?'Encarguito Admin':'Tu Encarguito',description:'Tu Encarguito USA · Valera',lang:'es-VE',start_url:url.searchParams.has('admin')?'/admin':'/',scope:'/',display:'standalone',background_color:'#f3f5f8',theme_color:'#f3f5f8',icons:[192,512].map(n=>({src:'/app-icon-'+n+'.png?v=2',sizes:n+'x'+n,type:'image/png',purpose:'any'}))}),{headers:{'content-type':'application/manifest+json;charset=utf-8','cache-control':'public,max-age=300'}})
   if(path==='/apple-touch-icon.png')return env.ASSETS.fetch(new Request(new URL('/app-icon-180.png',url),{method:request.method}))
   if(/^\/app-icon-(180|192|512)\.png$/.test(path))return env.ASSETS.fetch(new Request(url,{method:request.method}))
