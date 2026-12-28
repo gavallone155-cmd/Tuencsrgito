@@ -504,9 +504,14 @@ dialog .line .thumb .fallback{font-size:10px;display:grid;place-items:center;lin
 .dash .inventory-actions button{font-size:13px;padding:8px;white-space:nowrap;min-width:max-content}
 @media(max-width:900px){
  .dash #shop.pos-mode{display:block}
- .dash #shop.pos-mode #posCart{position:static;margin:12px 0;max-width:100%;padding:12px}
- .dash #shop.pos-mode #posCart:has(.pos-empty),.dash #posCart [data-action=receipts]{display:none}
- .dash #shop.pos-mode #posCart .pos-lines{max-height:160px}
+ .dash #shop.pos-mode #posCart{position:sticky;top:auto;bottom:env(safe-area-inset-bottom,0px);z-index:5;margin:12px 0 0;max-width:100%;padding:10px;background:white;box-shadow:0 -4px 16px #102d471a}
+ .dash #posCart .pos-empty,.dash #posCart [data-action=receipts],.dash #dashSearchActions [data-action=bag]{display:none}
+ .dash #shop.pos-mode #posCart .pos-total{margin:6px 0}
+ .dash #shop.pos-mode #posCart .pos-checkout{margin:6px 0 0}
+ .dash #shop.pos-mode .inventory-item{scroll-margin-bottom:45dvh}
+ .dash #shop.pos-mode #posCart .pos-quick{margin-bottom:0}
+ @media(max-height:540px){.dash #shop.pos-mode #posCart{position:static}}
+ .dash #shop.pos-mode #posCart .pos-lines{max-height:min(100px,14dvh);overflow:auto}
  .dash #dashSearchActions:has([data-action=scan-pos]) [data-action=bag]{grid-column:1/-1}
  .dash #posCart .pos-quick button{padding-inline:4px}
  .dash .inventory-actions{gap:6px}
@@ -540,7 +545,24 @@ html.openingAdmin #adminSplash{display:grid;justify-items:center;align-content:c
 #hero.motion[data-clip=ellas] #heroProduct{width:auto;aspect-ratio:3/4;max-width:42%;right:6%}
 #hero.motion[data-clip=ellas] img[src^="/foto/7ce53e90-"]{height:165%;width:100%;object-fit:cover;object-position:center 45%;transform:translateY(-15.5%)}
 #hero.motion[data-clip=ellas] a{background:#701f35}
-</style>
+#webCheckout,.pinBox,#zelleProof:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+#webCheckout label{display:grid;min-width:0;grid-template-columns:minmax(0,1fr)}
+#webCheckout :is(input,select,textarea){width:100%;max-width:100%;min-width:0;font-size:16px;padding:10px;box-sizing:border-box;border:1px solid #cdd9e4;border-radius:10px}
+#webCheckout small,.pinBox small{font-size:13px;color:#496279}
+#webCheckout button,.pinBox button{min-height:44px;justify-content:center}
+#paySummary,#zelleProof:not([hidden]){background:#f1f6fa;border-radius:12px;padding:13px;overflow-wrap:anywhere}
+.pinMap{position:relative;height:232px;overflow:hidden;background:#e8edf1;border-radius:12px;isolation:isolate}
+.pinTiles{position:absolute;inset:0;cursor:crosshair}
+.pinTiles img{position:absolute;width:256px;height:256px;max-width:none;pointer-events:none}
+.pinTiles b{position:absolute;left:50%;top:50%;width:24px;height:24px;background:#b23827;border-radius:50% 50% 50% 0;transform:translate(-50%,-100%) rotate(-45deg);border:3px solid white;box-shadow:0 2px 9px #0005;pointer-events:none}
+.pinZoom{position:absolute;right:6px;top:6px;display:grid;gap:5px}
+.pinZoom button{background:white;border:1px solid #ccd8e1;border-radius:8px;width:44px;font-size:23px}
+.pinMap a{position:absolute;right:0;bottom:0;font:12px Arial;background:white;color:#164476;padding:4px}
+.web-order{overflow-wrap:anywhere}
+.requestPhoto{display:grid;place-content:center;gap:8px;background:#f2f5f9;color:#143858;font-size:14px;font-weight:700;height:100%;padding:12px}
+.requestPhoto svg{margin:auto}
+@media(max-width:900px){.dash #shop.pos-mode #posCart .pos-checkout[data-action=receipts]{display:none}}
+body.dash:has(.pos-mode) #toast{bottom:auto;top:calc(12px + env(safe-area-inset-top))}</style>
 <div id="adminSplash" role="status"><img src="/app-icon-180.png?v=2" width="62" height="62" alt=""><span>Abriendo el panel de Tu Encarguito…</span></div>
 <div class="bar"><span data-icon="pin"></span>Valera · Retira en el C.C. Lameda, local 10</div>
 <header class="wrap"><a class="logo" href="/"><i></i><div>Tu Encarguito</div></a>
@@ -656,21 +678,25 @@ async function load(){
  }catch{if(admin)$('adminSplash').innerHTML='<a href="/admin">No se pudo abrir el panel. Reintentar</a>';$('loading').hidden=false;$('loading').innerHTML='No se pudo cargar el catálogo. <button class="text" data-action="retry">Reintentar</button>'}
 }
 const originalPhoto=src=>/^\/foto\/[a-zA-Z0-9_.-]+$/.test(src)?src+'?calidad=original':src
-const photo=(x,cls='',original=false)=>'<img class="'+cls+'" src="'+esc(original||cls==='catalogPhoto'?originalPhoto(x.img):x.img)+'"'+' alt="'+esc(x.n)+'" '+(original?'fetchpriority="high"':'loading="lazy"')+' decoding="async">'
+const photo=(x,cls='',original=false)=>'<img class="'+cls+'" src="'+esc(original||cls==='catalogPhoto'&&!navigator.connection?.saveData?originalPhoto(x.img):x.img)+'"'+' alt="'+esc(x.n)+'" '+(original?'fetchpriority="high"':'loading="lazy"')+' decoding="async">'
 document.addEventListener('load',e=>{
  const im=e.target
  if(im.tagName==='IMG'&&im.src.includes('/foto/'))im.classList.toggle('capture',im.naturalHeight>im.naturalWidth*1.95)
 },true)
 document.addEventListener('error',e=>{
- if(e.target.tagName!=='IMG')return
+ if(e.target.tagName!=='IMG'||e.target.closest('.pinTiles'))return
  const im=e.target
  if(im.getAttribute('src')?.startsWith('/foto/')&&!im.dataset.retried){
   im.dataset.retried='1'
   im.removeAttribute('srcset')
   const retry=new URL(im.src)
-  retry.searchParams.set('retry','1')
+  retry.searchParams.delete('calidad');retry.searchParams.set('retry','1')
   setTimeout(()=>im.src=retry.href,350)
   return
+ }
+ if(!im.dataset.alternate){
+  const item=all.find(x=>x.img===new URL(im.src).pathname)
+  if(item?.extra?.length){im.dataset.alternate='1';im.src=originalPhoto(item.extra[0]);return}
  }
  im.outerHTML='<span class="fallback">'+ico('bag')+'Consultar foto</span>'
 },true)
@@ -810,6 +836,10 @@ function modal(title,html){
  dlg.scrollTop=0
 }
 function detail(x){
+ if(!admin&&statuses['Sin foto'](x)){
+  modal(x.n,'<p>Solicita una foto de esta pieza antes de pedirla.</p><a class="btn red" href="https://wa.me/584125102502?text='+encodeURIComponent('Hola, ¿me envían una foto de '+x.n+'? Referencia '+codeOf(x))+'" target="_blank" rel="noopener">Pedir foto por WhatsApp</a>'+button('add',x.id,'Añadir a mi bolsa','btn light'))
+  return
+ }
  let photos=[x.img,...x.extra||[]]
  let gallery=photos.length<2?'':'<div class="row gallery">'+photos.map((img,i)=>button('gallery',i,'Foto '+(i+1),'',photo({...x,img}))).join('')+'</div>'
  let related=all.filter(y=>y.id!==x.id&&y.c===x.c&&y.stock!==0).sort((a,b)=>Math.abs(price(a)-price(x))-Math.abs(price(b)-price(x))).slice(0,3)
@@ -833,7 +863,7 @@ function counter(){
 }
 function change(id,d){
  let x=map[id],q=(bag[id]||0)+d
- if(q>99||admin&&x.stock!==null&&q>x.stock||!bag[id]&&Object.keys(bag).length>=(admin?35:18)){
+ if(q>99||x.stock!==null&&q>x.stock||!bag[id]&&Object.keys(bag).length>=(admin?35:18)){
  const msg='Límite de unidades o artículos alcanzado.'
  if(dlg.open)$('error').textContent=msg;else toast(msg)
  return false
@@ -847,11 +877,11 @@ function toast(msg){
 }
 const entries=()=>Object.entries(bag).map(([id,q])=>({...map[id],q}))
 const total=()=>entries().reduce((s,x)=>s+Math.round(price(x)*100)*x.q,0)/100
-const deliveryText=()=>delivery?'Envío por coordinar':'Retiro en C.C. Lameda, local 10'
+const deliveryText=()=>delivery?'Delivery a domicilio':'Retiro en C.C. Lameda, local 10'
 function whats(){
  let msg=['Hola, Tu Encarguito. ¿Me confirman disponibilidad y precios?',...entries().map(x=>x.q+' × '+x.n+' ('+x.id.slice(0,8)+') '+usd(price(x))+' c/u'),'Subtotal estimado '+usd(total()),deliveryText(),delivery?'¿Cuál sería el costo y tiempo de envío?':'¿Qué formas de pago aceptan?'].join('\n')
  $('wa').href='https://wa.me/584125102502?text='+encodeURIComponent(msg)
- $('hint').textContent=delivery?'Para coordinar envío, consulta el costo y plazo por WhatsApp.':'Compra desde la tienda y retira en Valera.'
+ $('hint').textContent=delivery?'Marca el destino en el siguiente paso. Delivery desde $1,50.':'Compra desde la tienda y retira en Valera.'
 }
 function showBag(){
  const items=entries()
@@ -859,7 +889,7 @@ function showBag(){
  if(!items.length)return modal(title,'<p>Aún no has agregado productos.</p>'+button('close','','Seguir viendo','btn'))
  let html='<div>'+items.map(x=>'<div class="line"><div class="thumb">'+photo(x,'bag-photo',true)+'</div><div class="grow"><b>'+esc(x.n)+'</b><br><small>'+usd(price(x))+' por unidad</small><div class="qty">'+button('minus',x.id,'Quitar una unidad','','−')+x.q+button('plus',x.id,'Sumar una unidad','','+')+'</div></div><b>'+usd(price(x)*x.q)+'</b>'+button('remove',x.id,'Eliminar','',''+ico('close'))+'</div>').join('')+'</div><h3 class="row between">'+(admin?'Total':'Subtotal estimado')+'<span>'+usd(total())+'</span></h3>'
  if(admin)html+=posCheckoutFields()
- else html+='<label>Entrega<select id="delivery"><option>Retiro en el local</option><option>Envío por coordinar</option></select></label><small id="hint"></small>'
+ else html+='<label>Entrega<select id="delivery"><option>Retiro en el local</option><option>Delivery a domicilio</option></select></label><small id="hint"></small>'
  modal(title,html+(!admin?button('shop-checkout','','Comprar y elegir pago','btn red')+'<a class="text center" id="wa" target="_blank" rel="noopener">Consultar por WhatsApp</a>':'')+button('close','','Seguir viendo','text'))
  if(admin)bindPosCheckout()
  if(!admin){$('delivery').selectedIndex=delivery;$('delivery').onchange=e=>{delivery=e.target.selectedIndex;whats()};whats()}
@@ -901,7 +931,7 @@ document.addEventListener('click',async e=>{
  if(a==='shop-account')return await showCustomerAccount()
  if(a==='shop-register')return await showCustomerAccount('register')
  if(a==='shop-logout'){await api('shop/logout',{});return await showCustomerAccount()}
- if(a==='shop-checkout'){if(delivery){toast('Para envío, consulta por WhatsApp. La compra web está disponible para retiro.');return}return await shopCheckout()}
+ if(a==='shop-checkout')return await shopCheckout()
  if(a==='web-confirm'&&owner)return confirmOnlineOrder(id)
  if(a==='web-reject'&&owner){await api('shop/review',{id,status:'rejected'});return await onlineOrders()}
  if(a==='browser-tools'&&!admin)return modal('Opciones de la tienda',button('share-store','','Compartir tienda','btn')+button('reload-store','','Recargar página','btn light'))
@@ -1171,7 +1201,7 @@ function slide(i){
  h.classList.toggle('motion',!!id)
  h.style.backgroundImage=''
  if(!clip.hidden){
-  clip.poster=id?map[id].img:'/foto/hero?v=4'
+  clip.poster=id?originalPhoto(map[id].img):'/foto/hero?v=4'
   clip.src=id?'/media/'+img+'.mp4':'/media/welcome.mp4?v=moda2'
   clip.onerror=()=>{clip.hidden=true}
   if(!paused&&!document.hidden&&!dlg.open)clip.play().catch(()=>{})
@@ -1333,7 +1363,7 @@ function switchDash(k){
   else if(owner||role==='manager')stockEditor(match.id)
  }
  $('shop').classList.toggle('pos-mode',k==='pos')
- if(!$('posCart'))$('shop').querySelector('.sortrow').insertAdjacentHTML('beforebegin','<aside id="posCart" hidden></aside>')
+ if(!$('posCart'))$('shop').insertAdjacentHTML('beforeend','<aside id="posCart" hidden></aside>')
  $('posCart').hidden=k!=='pos'
  reset();render();renderPosCart()
 }
@@ -1681,7 +1711,7 @@ async function showReceipt(id){
  const subtotal=s.subtotal??s.total
  const customer=[c.name||'Consumidor final',c.document?'Cédula/RIF: '+c.document:'',c.phone?'Teléfono: '+c.phone:'',c.address||''].filter(Boolean).map(esc).join('<br>')
  const amount=bs?'Bs. '+Number(p.amount).toFixed(2):usd(s.total)
- const paper='<article class="receipt-paper"><div class="receipt-center"><h2>'+esc(shop.tradeName)+'</h2><p>'+seller+'</p><h3>COMPROBANTE DE VENTA</h3><b>NO FISCAL</b><p>'+esc(ref)+' · '+esc(fmtDate(s.created))+'</p></div>'+(s.voided?'<p class="sale-void-mark">ANULADO</p>':'')+'<p><b>Cliente</b><br>'+customer+'</p><table><thead><tr><th>Artículo / cantidad</th><th>Total USD</th></tr></thead><tbody>'+lines.map(x=>'<tr><td>'+esc(x.n)+'<br><small>'+x.q+' × '+usd(x.price)+'</small></td><td>'+usd(x.q*x.price)+'</td></tr>').join('')+'</tbody></table>'+row('Subtotal',usd(subtotal))+(s.discount?row('Descuento','− '+usd(s.discount)):'')+row('Total USD',usd(s.total),'receipt-total')+(bs?row('Total bolívares',amount)+row(p.rateSource==='bcv'?'Tasa BCV'+(p.rateDate?' · '+p.rateDate:''):'Tasa Bs./USD',p.rate):'')+row('Pago',s.method)+(s.method==='Crédito'?row('Vencimiento',s.credit_due||'')+row('Abonado a la fecha',usd((s.credit_paid||0)/100))+row('Saldo por cobrar',usd(s.total-(s.credit_paid||0)/100)):'')+(p.reference?row('Referencia pago',p.reference):'')+(p.received!==null&&p.received!==undefined?row('Recibido',(bs?'Bs. ':'$')+Number(p.received).toFixed(2))+row('Vuelto',(bs?'Bs. ':'$')+Number(p.change).toFixed(2)):'')+'<p class="receipt-center">Gracias por tu compra.<br>Comprobante comercial. No sustituye una factura fiscal.</p></article>'
+ const paper='<article class="receipt-paper"><div class="receipt-center"><h2>'+esc(shop.tradeName)+'</h2><p>'+seller+'</p><h3>COMPROBANTE DE VENTA</h3><b>NO FISCAL</b><p>'+esc(ref)+' · '+esc(fmtDate(s.created))+'</p></div>'+(s.voided?'<p class="sale-void-mark">ANULADO</p>':'')+'<p><b>Cliente</b><br>'+customer+'</p><table><thead><tr><th>Artículo / cantidad</th><th>Total USD</th></tr></thead><tbody>'+lines.map(x=>'<tr><td>'+esc(x.n)+'<br><small>'+x.q+' × '+usd(x.price)+'</small></td><td>'+usd(x.q*x.price)+'</td></tr>').join('')+'</tbody></table>'+(p.deliveryCents?row('Delivery',usd(p.deliveryCents/100)):'')+row('Subtotal',usd(subtotal))+(s.discount?row('Descuento','− '+usd(s.discount)):'')+row('Total USD',usd(s.total),'receipt-total')+(bs?row('Total bolívares',amount)+row(p.rateSource==='bcv'?'Tasa BCV'+(p.rateDate?' · '+p.rateDate:''):'Tasa Bs./USD',p.rate):'')+row('Pago',s.method)+(s.method==='Crédito'?row('Vencimiento',s.credit_due||'')+row('Abonado a la fecha',usd((s.credit_paid||0)/100))+row('Saldo por cobrar',usd(s.total-(s.credit_paid||0)/100)):'')+(p.reference?row('Referencia pago',p.reference):'')+(p.received!==null&&p.received!==undefined?row('Recibido',(bs?'Bs. ':'$')+Number(p.received).toFixed(2))+row('Vuelto',(bs?'Bs. ':'$')+Number(p.change).toFixed(2)):'')+'<p class="receipt-center">Gracias por tu compra.<br>Comprobante comercial. No sustituye una factura fiscal.</p></article>'
  modal('Venta · '+ref,'<div class="receipt-controls"><select id="receiptFormat" aria-label="Formato de impresión"><option value="80">Ticket 80 mm</option><option value="58">Ticket 58 mm</option><option value="A4">A4</option><option value="letter">Carta</option></select>'+button('printreceipt','','Imprimir / guardar PDF','dashcta')+button('receipts','','Historial','dashghost')+'</div>'+paper+(owner&&!s.voided?'<div class="sale-tools">'+button('sale-edit',s.id,'Corregir datos','dashghost')+button('sale-void',s.id,'Anular venta','dashghost')+'</div>':'')+
  (owner&&s.changes?.length?'<details class="editor-options"><summary>Historial de cambios</summary>'+s.changes.map(change=>'<p><b>'+esc(change.action==='void'?'Anulación':'Corrección')+'</b> · '+esc(fmtDate(change.changed_at))+'<br>'+esc(change.reason)+'</p>').join('')+'</details>':'')+button('close','','Listo','btn'))
 }
