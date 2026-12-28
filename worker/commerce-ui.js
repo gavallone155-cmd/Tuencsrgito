@@ -134,11 +134,11 @@ function stopScan(){
 }
 dlg.addEventListener('close',stopScan)
 function scannerFields(){
- return '<div class="row scan-fields"><input id="scanValue" aria-label="Código de barras" placeholder="Escanea o escribe el código" autocomplete="off"><button type="button" id="scanApply" class="dashghost">Agregar</button><button type="button" id="scanCamera" class="dashghost">Usar cámara</button></div><video id="scanVideo" playsinline muted hidden></video><small id="scanStatus" aria-live="polite"></small><div id="claimBarcode" hidden></div>'
+ return '<div class="row scan-fields"><input id="scanValue" aria-label="Código de barras" placeholder="Escanea o escribe el código" autocomplete="off"><button type="button" id="scanApply" class="dashghost">Agregar</button><button type="button" id="scanCamera" class="dashghost">Usar cámara</button></div><div id="scanFrame" class="scan-frame" hidden><video id="scanVideo" playsinline muted></video><div class="scan-guide" aria-hidden="true"></div></div><small id="scanStatus" aria-live="polite"></small><div id="claimBarcode" hidden></div>'
 }
 let scannerLibrary
 function bindScanner(accept,success='agregado.') {
- const input=$('scanValue'),status=$('scanStatus'),video=$('scanVideo'),camera=$('scanCamera')
+ const input=$('scanValue'),status=$('scanStatus'),video=$('scanVideo'),frame=$('scanFrame'),camera=$('scanCamera')
  const claim=$('claimBarcode')
  const submit=value=>{
   const item=findCode(value)
@@ -147,7 +147,7 @@ function bindScanner(accept,success='agregado.') {
    const barcode=scannedKey(value)
    status.textContent='Código sin asignar.'
    if(!['owner','manager'].includes(role)||!/^[A-Z0-9._-]{3,64}$/.test(barcode))return
-   stopScan();video.hidden=true;camera.textContent='Usar cámara'
+   stopScan();frame.hidden=true;camera.textContent='Usar cámara'
    claim.hidden=false
    claim.innerHTML='<div class="stack"><label>Buscar el producto y la talla del empaque<input id="claimSearch" type="search"></label><label>Producto<select id="claimItem"></select></label><button type="button" class="dashcta" id="claimSave">Vincular código '+esc(barcode)+'</button></div>'
    const draw=()=>{
@@ -171,7 +171,7 @@ function bindScanner(accept,success='agregado.') {
  input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();submit(input.value)}}
  $('scanApply').onclick=()=>submit(input.value)
  camera.onclick=async()=>{
-  if(scanReader){stopScan();video.hidden=true;camera.textContent='Usar cámara';return}
+  if(scanReader){stopScan();frame.hidden=true;camera.textContent='Usar cámara';return}
   const run=++scanRun
   camera.disabled=true
   try{
@@ -183,15 +183,15 @@ function bindScanner(accept,success='agregado.') {
    }
    if(run!==scanRun||!video.isConnected)return
    const reader=scanReader=new ZXing.BrowserMultiFormatReader()
-   video.hidden=false;camera.textContent='Apagar cámara'
+   frame.hidden=false;camera.textContent='Apagar cámara'
    let previous='',at=0
-   await reader.decodeFromConstraints({video:{facingMode:{ideal:'environment'}}},video,result=>{
+   await reader.decodeFromConstraints({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}},video,result=>{
     if(run!==scanRun||!result)return
     const code=result.getText(),now=Date.now()
     if(code!==previous||now-at>2400){previous=code;at=now;submit(code)}
    })
    if(run!==scanRun||!video.isConnected)reader.reset()
-  }catch{if(run===scanRun){stopScan();video.hidden=true;camera.textContent='Usar cámara';status.textContent='Cámara no disponible. Escribe el código o conecta un lector de barras.'}}
+  }catch{if(run===scanRun){stopScan();frame.hidden=true;camera.textContent='Usar cámara';status.textContent='Cámara no disponible. Escribe el código o conecta un lector de barras.'}}
   finally{camera.disabled=false}
  }
 }
