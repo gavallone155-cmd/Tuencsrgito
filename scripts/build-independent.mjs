@@ -10,6 +10,7 @@ const catalog=fs.readFileSync('worker/products.json','utf8'),page=fs.readFileSyn
 const photos=Object.assign({},...fs.readdirSync('worker/photos').filter(file=>file.endsWith('.json')).sort().map(file=>JSON.parse(fs.readFileSync(path.join('worker/photos',file),'utf8'))))
 for(const [key,data] of Object.entries(photos)){if(!/^[a-zA-Z0-9_.-]+$/.test(key))throw Error('Nombre de foto inválido');fs.writeFileSync(path.join(out,'assets/foto',key+'.webp'),Buffer.from(data.split(',')[1],'base64'))}
 fs.cpSync('worker/media',out+'/assets/media',{recursive:true})
+fs.writeFileSync(out+'/assets/media/welcome.mp4',Buffer.from(fs.readFileSync('worker/welcome.b64','utf8'),'base64'))
 const views=JSON.parse(fs.readFileSync('worker/product-images.json','utf8'))
 const products=JSON.parse(catalog)
 for(const [id,entry] of Object.entries(views)){
