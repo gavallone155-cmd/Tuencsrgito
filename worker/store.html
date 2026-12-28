@@ -1150,7 +1150,7 @@ function slide(i){
  h.style.backgroundImage=''
  if(!clip.hidden){
   clip.poster=id?map[id].img:'/foto/hero?v=4'
-  clip.src=id?'/media/'+img+'.mp4':'/media/welcome.mp4'
+  clip.src=id?'/media/'+img+'.mp4':'/media/welcome.mp4?v=7f9a739'
   clip.onerror=()=>{clip.hidden=true}
   if(!paused&&!document.hidden&&!dlg.open)clip.play().catch(()=>{})
  }
