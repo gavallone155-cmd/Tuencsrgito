@@ -693,5 +693,12 @@ await visit('sister','employee-payment-void',{id:payrollInput.id,reason:'Error d
 const payrollVoid=await visit('sister','finance?month='+payrollInput.period)
 assert.ok(payrollVoid.payroll.find(x=>x.id===payrollInput.id).voided_at)
 assert.ok(!payrollVoid.expenses.some(x=>x.id===payrollInput.id))
-assert.ok(landing.includes('Pago de empleados')&&landing.includes('grid-auto-columns:43%'))
+assert.ok(landing.includes('Pago de empleados')&&landing.includes('grid-auto-columns:max-content'))
 console.log('OK: private employee payment ledger, expense integration, duplicate prevention and audited cancellation')
+
+assert.ok(landing.includes('Bienvenidos a<br><em>Tu Encarguito</em>'))
+assert.match(landing,/const slides=\[\s*\['USA · VALERA','Bienvenidos a'/)
+assert.ok(dashboard.includes('shade.onclick=()=>setMenuOpen(false)'))
+assert.ok(dashboard.includes('Volver al inventario')&&dashboard.includes('labelPreview'))
+assert.ok(dashboard.includes('matches.slice(offset,offset+pageSize)')&&dashboard.includes('pickPrevious'))
+console.log('OK: welcome, menu, labels and paginated promotion selection')
