@@ -11,7 +11,7 @@ const host = 'www.tuencargito.com';
 const worker = '/workers/scripts/tu-encarguito';
 const api = `https://api.cloudflare.com/client/v4/accounts/${account}`;
 const assetsDirectory = 'dist/assets';
-const mimeTypes = { '.png': 'image/png', '.webp': 'image/webp', '.mp4': 'video/mp4', '.js': 'text/javascript' };
+const mimeTypes = { '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.mp4': 'video/mp4', '.js': 'text/javascript' };
 
 async function request(path, options = {}, bearer = token) {
   const response = await fetch(`${api}${path}`, {

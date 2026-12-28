@@ -138,8 +138,9 @@ async function commerceRoute(request,env,url,staff,ctx){
  }
  const preview=path==='checkout-summary'
  if(path!=='order'&&!preview)return fail('No encontrado.',404)
+ if(!preview&&!customer)return fail('Inicia sesión o crea tu cuenta para enviar el pedido y acumular puntos.',401)
  if(!preview&&!await rateLimit(request,env,'shop-order'))return fail('Espera 15 minutos y vuelve a intentar.',429)
- const email=customer?.email||normalizedEmail(a.email),name=customer?customer.first_name+' '+customer.last_name:typeof a.name==='string'?a.name.trim():''
+ const email=customer?.email,name=customer?customer.first_name+' '+customer.last_name:''
  if(!Array.isArray(a.lines)||!a.lines.length||a.lines.length>18)return fail('Revisa los productos de tu bolsa.')
  if(!preview&&(!shopEmail(email)||!name||name.length>141||!['store','zelle','mobile','transferBs','wallet'].includes(a.method)||!/^[0-9a-f-]{36}$/.test(a.id)))return fail('Completa los datos del pedido.')
  const items=await inventory(db),seen=new Set(),lines=[]

@@ -127,6 +127,10 @@ const storeHandler={async fetch(request,env,ctx){
    const row=await db.prepare('SELECT jpeg_base64 FROM product_photos WHERE id=?').bind(path.slice('/foto-producto/'.length)).first()
    return row?new Response(request.method==='HEAD'?null:Uint8Array.from(atob(row.jpeg_base64),char=>char.charCodeAt(0)),{headers:{'content-type':'image/jpeg','cache-control':'public,max-age=31536000,immutable','x-content-type-options':'nosniff'}}):fail('Foto no encontrada.',404)
   }
+  if(path===SHARE_LOGO){
+   const asset=await env.ASSETS.fetch(request)
+   return new Response(asset.body,{status:asset.status,headers:{'content-type':'image/jpeg','cache-control':'public, max-age=86400'}})
+  }
   if(path==='/admin-sw.js')return new Response((await env.ASSETS.fetch(request)).body,{headers:{'content-type':'text/javascript; charset=utf-8','cache-control':'no-cache','service-worker-allowed':'/'}})
   if(/^\/media\/(solo4|runfalcon|welcome)\.mp4$/.test(path))return env.ASSETS.fetch(request)
   if(path==='/manifest.webmanifest')return new Response(JSON.stringify({id:url.searchParams.has('admin')?'/admin':'/',name:url.searchParams.has('admin')?'Tu Encarguito Admin':'Tu Encarguito',short_name:url.searchParams.has('admin')?'Encarguito Admin':'Tu Encarguito',description:'Tu Encarguito USA · Valera',lang:'es-VE',start_url:url.searchParams.has('admin')?'/admin':'/',scope:'/',display:'standalone',background_color:'#f3f5f8',theme_color:'#f3f5f8',icons:[192,512].map(n=>({src:'/app-icon-'+n+'.png?v=2',sizes:n+'x'+n,type:'image/png',purpose:'any'}))}),{headers:{'content-type':'application/manifest+json;charset=utf-8','cache-control':'public,max-age=300'}})
@@ -504,7 +508,7 @@ export default {async fetch(request,env,ctx){
   return new Response(null,{status:308,headers:{Location:url.href,'cache-control':'public,max-age=3600'}})
  }
  const publicPage=path==='/'||path==='/catalogo'||path==='/robots.txt'||path==='/sitemap.xml'||path.startsWith('/foto/')||path.startsWith('/foto-producto/')||path.startsWith('/producto/')
- const shareImage=path==='/app-icon-512.png'
+ const shareImage=path==='/app-icon-512.png'||path===SHARE_LOGO
  const routed=request.method==='HEAD'&&publicPage?new Request(request.url,{method:'GET',headers:request.headers}):request
  const response=await storeHandler.fetch(routed,env,ctx)
  const headers=new Headers(response.headers)

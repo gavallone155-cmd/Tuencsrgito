@@ -1,7 +1,7 @@
 // Public-facing metadata and crawlable catalog. Never serialize entire inventory rows.
 const SEO_ORIGIN='https://www.tuencargito.com'
 const SEO_HOST=new URL(SEO_ORIGIN).hostname
-const SHARE_LOGO='/app-icon-512.png?v=2'
+const SHARE_LOGO='/media/tu-encarguito-4k.jpg'
 const SEO_NAME='Tu Encarguito USA · Valera'
 const SEO_DESCRIPTION='Tu mejor opción en Valera, Trujillo, para hacer encargos de Estados Unidos desde Venezuela. Ropa, calzado, bolsos, belleza y marcas originales. Visítanos en el C.C. Lameda, local 10.'
 const seoId=id=>'/producto/'+encodeURIComponent(id)
@@ -14,8 +14,8 @@ const seoMeta=(title,description,path,image=SHARE_LOGO,type='website')=>{
  const u=SEO_ORIGIN+path
  const imageUrl=seoEscape(SEO_ORIGIN+image)
  const imageAlt=seoEscape(image===SHARE_LOGO?'Logo de Tu Encarguito USA':title)
- const imageDetails=image===SHARE_LOGO?'<meta property="og:image:type" content="image/png"><meta property="og:image:width" content="512"><meta property="og:image:height" content="512">':''
- return `<title>${seoEscape(title)}</title><meta name="description" content="${seoEscape(description)}"><link rel="canonical" href="${seoEscape(u)}"><meta property="og:site_name" content="Tu Encarguito USA"><meta property="og:locale" content="es_VE"><meta property="og:type" content="${type}"><meta property="og:title" content="${seoEscape(title)}"><meta property="og:description" content="${seoEscape(description)}"><meta property="og:url" content="${seoEscape(u)}"><meta property="og:image" content="${imageUrl}"><meta property="og:image:alt" content="${imageAlt}">${imageDetails}<meta name="twitter:card" content="${image===SHARE_LOGO?'summary':'summary_large_image'}"><meta name="twitter:image" content="${imageUrl}">`
+ const imageDetails=image===SHARE_LOGO?'<meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="3840"><meta property="og:image:height" content="2160">':''
+ return `<title>${seoEscape(title)}</title><meta name="description" content="${seoEscape(description)}"><link rel="canonical" href="${seoEscape(u)}"><meta property="og:site_name" content="Tu Encarguito USA"><meta property="og:locale" content="es_VE"><meta property="og:type" content="${type}"><meta property="og:title" content="${seoEscape(title)}"><meta property="og:description" content="${seoEscape(description)}"><meta property="og:url" content="${seoEscape(u)}"><meta property="og:image" content="${imageUrl}"><meta property="og:image:alt" content="${imageAlt}">${imageDetails}<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${imageUrl}">`
 }
 const seoLD=data=>`<script type="application/ld+json">${seoJson(data)}</script>`
 const seoHomeMeta=()=>seoMeta('Tu Encarguito USA | Encargos de Estados Unidos en Valera, Trujillo',SEO_DESCRIPTION,'/')+seoLD([seoStore,seoWebSite])

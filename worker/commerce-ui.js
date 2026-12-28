@@ -53,12 +53,15 @@ function renderRails(list){
 async function showCustomerAccount(mode='login',after=null){
  if(mode==='login'){const data=await api('shop/account');shopAccount=data.customer
   if(shopAccount){
+   if(after)return after()
    modal('Mi cuenta','<p>'+esc(shopAccount.first_name+' '+shopAccount.last_name)+'</p><p><b>Billetera · '+usd(data.balance/100)+'</b></p><section class="loyalty-card"><h3>Mis puntos</h3><b>'+data.points+' de 100 puntos</b><progress max="100" value="'+data.points+'" aria-label="Progreso hacia el próximo dólar"></progress><p>Por cada US$1 en productos acumulas 1 punto. Al llegar a 100, recibes US$1 en tu billetera.</p><small>Ya has ganado '+usd(data.earned/100)+' en recompensas. Se acumulan los centavos. Se excluyen el envío y los pagos con saldo. Las anulaciones ajustan los puntos y las recompensas.</small></section><h3>Mis pedidos</h3>'+shopOrdersHTML(data.orders,false)+button('shop-logout','','Cerrar sesión','btn light'))
    return
   }
  }
  const register=mode==='register'
- modal(register?'Crear cuenta':'Iniciar sesión','<form class="stack" id="shopAuth">'+(register?'<label>Nombre<input name="first_name" autocomplete="given-name" required maxlength="70"></label><label>Apellido<input name="last_name" autocomplete="family-name" required maxlength="70"></label>':'')+'<label>Correo electrónico<input type="email" name="email" autocomplete="username" required maxlength="180"></label><label>Contraseña<input name="password" type="password" minlength="8" maxlength="128" autocomplete="'+(register?'new-password':'current-password')+'" required></label><button class="btn red">'+(register?'Registrarme':'Entrar')+'</button></form>'+button(register?'shop-account':'shop-register','',register?'Ya tengo cuenta':'Crear cuenta','text'))
+ const switchAccount=after?(register?'checkout-login':'checkout-register'):(register?'shop-account':'shop-register')
+ const explanation=after?'<p>Para enviar tu pedido y sumar puntos, crea una cuenta o inicia sesión. Tu bolsa está guardada.</p>':''
+ modal(register?'Crear cuenta':'Iniciar sesión',explanation+'<form class="stack" id="shopAuth">'+(register?'<label>Nombre<input name="first_name" autocomplete="given-name" required maxlength="70"></label><label>Apellido<input name="last_name" autocomplete="family-name" required maxlength="70"></label>':'')+'<label>Correo electrónico<input type="email" name="email" autocomplete="username" required maxlength="180"></label><label>Contraseña<input name="password" type="password" minlength="8" maxlength="128" autocomplete="'+(register?'new-password':'current-password')+'" required></label><button class="btn red">'+(register?'Registrarme':'Entrar')+'</button></form>'+button(switchAccount,'',register?'Ya tengo cuenta':'Crear cuenta','text')+(after?button('bag','','Volver a la bolsa','text'):''))
  $('shopAuth').onsubmit=async e=>{e.preventDefault();const form=e.currentTarget;e.submitter.disabled=true
   try{await api('shop/'+mode,Object.fromEntries(new FormData(form)));if(after)await after();else await showCustomerAccount()}
   catch(err){$('error').textContent=err.message;e.submitter.disabled=false}
@@ -133,12 +136,13 @@ async function shopCheckout(){
  catch(e){if(wait.isConnected)wait.textContent=e.message;return}
  if(!wait.isConnected||!dlg.open)return
  shopAccount=customer
+ if(!customer)return showCustomerAccount('register',shopCheckout)
  webOrderId??=crypto.randomUUID()
  const shipping=!!delivery
- modal('Finalizar pedido','<form id="webCheckout">'+(customer?'<p>'+esc(customer.first_name+' '+customer.last_name)+'</p>':'<label>Nombre y apellido<input name="name" autocomplete="name" required maxlength="141"></label><label>Correo<input name="email" type="email" required autocomplete="email" maxlength="180"></label>')+
+ modal('Finalizar pedido','<form id="webCheckout"><p>'+esc(customer.first_name+' '+customer.last_name)+' · '+esc(customer.email)+'</p>'+
  (shipping?'<h3>Delivery a domicilio</h3><label>Teléfono o WhatsApp<input name="phone" type="tel" autocomplete="tel" required maxlength="30" minlength="7"></label><label>Dirección y punto de referencia<textarea name="address" required minlength="5" maxlength="300" rows="2" placeholder="Sector, calle, casa o edificio"></textarea></label><div class="pinBox" id="destinationMap"></div><small>Desde Las Acacias · $0,55 por km en línea recta, mínimo $1,50. La tienda confirma la cobertura antes del despacho.</small>':'<p>Retiro en C.C. Lameda, local 10</p>')+
- (customer?'<small>Acumulas 1 punto por dólar en productos al confirmarse la compra. Cada 100 puntos se abona US$1 a tu billetera.</small>':'<small>Inicia sesión antes de comprar para acumular puntos.</small>')+
- '<fieldset class="editor-options"><legend>Cupón y billetera</legend><label>Código de promoción<input name="promo" maxlength="24" autocapitalize="characters" autocomplete="off"></label>'+(customer?'<label><input type="checkbox" name="wallet" '+(balance>0?'':'disabled')+'> Usar billetera · '+usd(balance/100)+'</label>':'')+'<button id="applyCheckoutCredits" type="button" class="dashghost">Aplicar y actualizar total</button><small id="creditStatus" role="status"></small></fieldset>'+
+ '<small>Acumulas 1 punto por dólar en productos al confirmarse la compra. Cada 100 puntos se abona US$1 a tu billetera.</small>'+
+ '<fieldset class="editor-options"><legend>Cupón y billetera</legend><label>Código de promoción<input name="promo" maxlength="24" autocapitalize="characters" autocomplete="off"></label><label><input type="checkbox" name="wallet" '+(balance>0?'':'disabled')+'> Usar billetera · '+usd(balance/100)+'</label><button id="applyCheckoutCredits" type="button" class="dashghost">Aplicar y actualizar total</button><small id="creditStatus" role="status"></small></fieldset>'+
  '<div id="paySummary" aria-live="polite"></div><label>Cómo quieres pagar<select name="method"><option value="store">'+(shipping?'Coordinar pago con la tienda':'Pagar en tienda al retirar')+'</option><option value="mobile">Pago móvil en Bs.</option><option value="transferBs">Transferencia en Bs.</option><option value="zelle">Zelle</option></select></label><div id="zelleProof" hidden><p id="paymentInfo"></p><p id="rateInfo"></p><label>Adjuntar captura del pago<input type="file" name="proof" accept="image/jpeg,image/png,image/webp"></label><small>La tienda verificará el abono antes de confirmar.</small></div><button class="btn red" type="submit">Enviar pedido</button></form>'+button('bag','','Volver a la bolsa','text'))
  const form=$('webCheckout'),method=form.elements.method,upload=form.elements.proof,submit=form.querySelector('button[type=submit]')
  let point=null,fee=0,km=0,quote=null,finalCents=0,due=0,credits=null,sequence=0
@@ -195,14 +199,15 @@ async function shopCheckout(){
   if(shipping&&!point){$('error').textContent='Marca el destino o usa tu ubicación.';$('destinationMap').scrollIntoView({block:'center'});$('destinationMap').querySelector('.pinStatus').textContent=$('error').textContent;return}
   if(wantsCredits()&&!credits){creditStatus.textContent='Pulsa Aplicar y actualizar total antes de enviar.';applyCredits.focus();return}
   const values=new FormData(form),mode=credits&&due===0?'wallet':method.value
-  const data={id:webOrderId,name:values.get('name'),email:values.get('email'),method:mode,total:finalCents,due,promo:form.elements.promo.value,wallet:!!form.elements.wallet?.checked,delivery:deliveryData(),lines:linesForOrder()}
+  const data={id:webOrderId,method:mode,total:finalCents,due,promo:form.elements.promo.value,wallet:!!form.elements.wallet?.checked,delivery:deliveryData(),lines:linesForOrder()}
   submit.disabled=true;submit.textContent='Enviando…'
   try{
    if(mode!=='store'&&mode!=='wallet')data.proof=await proofData(upload.files[0])
    const order=await api('shop/order',data)
    bag={};webOrderId=null;counter();delivery=0
    modal('Pedido recibido','<p>Referencia <b>'+esc(order.id.slice(0,8).toUpperCase())+'</b> · '+usd(order.total/100)+'</p><p>'+(shipping?'La tienda confirmará el delivery contigo. ':'Retiro en el local. ')+(mode==='wallet'?'Pedido pendiente de confirmación.':mode!=='store'?'Captura recibida. Pago pendiente de verificación.':'Pedido pendiente de confirmación.')+'</p>'+button('close','','Entendido','btn red'))
-  }catch(err){if(form.isConnected){$('error').textContent=err.message;$('error').scrollIntoView({block:'nearest'});submit.disabled=false;submit.textContent='Enviar pedido'}}
+  }catch(err){if(form.isConnected&&err.status===401)return showCustomerAccount('login',shopCheckout)
+   if(form.isConnected){$('error').textContent=err.message;$('error').scrollIntoView({block:'nearest'});submit.disabled=false;submit.textContent='Enviar pedido'}}
  }
 }
 function fulfillment(order){
