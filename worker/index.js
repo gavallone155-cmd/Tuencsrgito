@@ -6,6 +6,22 @@ const orderStates=['pending','ordered','transit','ready','delivered','cancelled'
 const validDay=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d
 const categories=['Ropa','Calzado','Bolsos','Accesorios','Belleza','Infantil','Hogar','Tecnología','Otros']
 const barcodeKey=value=>{const code=String(value??'').trim().toUpperCase();return /^\d{8,14}$/.test(code)?code.replace(/^0+(?=\d)/,''):code}
+const campaignDay=()=>new Date(Date.now()-14400000).toISOString().slice(0,10)
+async function getCampaign(db){
+ const row=await db.prepare("SELECT value FROM shop_settings WHERE key='campaign'").first()
+ return row?JSON.parse(row.value):{revision:''}
+}
+async function saveCampaign(db,a,items){
+ const next={revision:crypto.randomUUID()}
+ if(a.stop!==true){
+  const {percent,start,end,all,ids}=a
+  if(!Number.isInteger(percent)||percent<1||percent>99||!validDay(start)||!validDay(end)||end<start||end<campaignDay())return fail('Revisa las fechas y el porcentaje de descuento.')
+  if(typeof all!=='boolean'||(!all&&(!Array.isArray(ids)||!ids.length||ids.length>items.size||ids.some(id=>!items.has(id)))))return fail('Elige los productos de la promoción.')
+  Object.assign(next,{percent,start,end,all,ids:all?[]:[...new Set(ids)]})
+ }
+ const result=await db.prepare("INSERT INTO shop_settings(key,value) VALUES('campaign',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE json_extract(shop_settings.value,'$.revision')=?").bind(JSON.stringify(next),a.revision||'').run()
+ return result.meta.changes?json(next):fail('La promoción cambió. Vuelve a abrirla para revisar los cambios.',409)
+}
 async function inventory(db){
  const items=new Map(catalog.map(x=>[x.id,{...x,stock:null,promo:null,rev:0}]))
  const {results}=await db.prepare('SELECT * FROM products').all()
@@ -20,6 +36,15 @@ async function inventory(db){
   item.extra=[...new Set([...images,...(item.extra||[]),original])].filter(src=>src!==item.img)
   if(item.n==='Best solo 4 azul')item.n='Beats Solo 4 azul'
   if(!item.brand)item.brand=new URL(productViews[id].page).hostname.includes('adidas.')?'ADIDAS':item.n.startsWith('Beats ')?'BEATS':''
+ }
+ const campaign=await getCampaign(db),today=campaignDay()
+ if(campaign.start<=today&&campaign.end>=today){
+  const ids=new Set(campaign.ids)
+  for(const item of items.values())if(campaign.all||ids.has(item.id)){
+   item.manualPromo=item.promo
+   item.campaignPercent=campaign.percent
+   item.promo=Math.min(item.promo??item.p,Math.max(1,Math.round(Math.round(item.p*100)*(100-campaign.percent)/100))/100)
+  }
  }
  return items
 }
@@ -127,7 +152,7 @@ const storeHandler={async fetch(request,env,ctx){
  const now=Date.now()
  const rows=async(s,...args)=>(await db.prepare(s).bind(...args).all()).results
  const allowedRoom=room=>admin&&(room==='team'||(owner&&room==='owners'))
- const roomMessages=async room=>json((await rows('SELECT id,sender,body,ts,bot FROM ai_messages WHERE room=? ORDER BY id DESC LIMIT 100',room)).reverse().map(({sender,...m})=>({...m,sender:m.bot?'Encarguito AI':sender.split('@')[0]})))
+ const roomMessages=async room=>json((await rows('SELECT id,sender,body,ts,bot FROM ai_messages WHERE room=? ORDER BY id DESC LIMIT 100',room)).reverse().map(({sender,...m})=>({...m,sender:m.bot?'Encarguito AI':owners.includes(sender)?'Daniela Avallone':sender.split('@')[0]})))
  const chatLog=async id=>json((await rows('SELECT id,agent,body,ts FROM messages WHERE thread=? ORDER BY id DESC LIMIT 150',id)).reverse())
  if(request.method==='GET'){
   if(path==='/api/ai'){
@@ -218,11 +243,14 @@ const storeHandler={async fetch(request,env,ctx){
   }
   if(path==='/admin'&&!email)return Response.redirect(new URL('/login',url),302)
   if(path==='/admin'&&!admin)return new Response('Acceso reservado al equipo. Inicia sesión con el correo registrado por la tienda.',{status:403})
-  if(path==='/'||path==='/admin')return new Response(path==='/'?await storefront(db).catch(()=>page.replace('<!--seo-home-meta-->',seoHomeMeta)):page.replace('/manifest.webmanifest','/manifest.webmanifest?admin=1').replace('<!--seo-home-meta-->','<title>Administración · Tu Encarguito USA</title><meta name="robots" content="noindex,nofollow">'),{headers:{'content-type':'text/html;charset=utf-8','cache-control':'private,no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff',"content-security-policy":"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' https: data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'"}})
+  if(path==='/'||path==='/admin')return new Response(path==='/'?await storefront(db).catch(()=>page.replace('<!--seo-home-meta-->',seoHomeMeta)):page.replace(/<!--store-intro-->[\s\S]*?<!--end-store-intro-->/,'').replace('name="apple-mobile-web-app-title" content="Tu Encarguito"', 'name="apple-mobile-web-app-title" content="Encarguito Admin"').replace('/manifest.webmanifest','/manifest.webmanifest?admin=1').replace('<!--seo-home-meta-->','<title>Administración · Tu Encarguito USA</title><meta name="robots" content="noindex,nofollow">'),{headers:{'content-type':'text/html;charset=utf-8','cache-control':'private,no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff',"content-security-policy":"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' https: data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'"}})
   if(path==='/api/catalog'){
+   const {version}=await db.prepare("SELECT version||'-'||coalesce((SELECT json_extract(value,'$.revision') FROM shop_settings WHERE key='campaign'),'')||'-'||? AS version FROM catalog_version WHERE id=1").bind(campaignDay()).first()
+   if(url.searchParams.get('since')===String(version))return json({version})
    const items=[...(await inventory(db)).values()]
-   return json({admin,role:role||'',items:owner?items:items.map(({cost,rev,stock,barcode,...x})=>admin?{...x,rev,stock,barcode}:{...x,stock:stock===null?null:Math.min(stock,1)})})
+   return json({version,admin,role:role||'',items:owner?items:items.map(({cost,rev,stock,barcode,...x})=>admin?{...x,rev,stock,barcode}:{...x,stock:stock===null?null:Math.min(stock,1)})})
   }
+  if(path==='/api/campaign'&&owner)return json(await getCampaign(db))
   if(path==='/api/sales'&&owner)return json((await db.prepare('SELECT * FROM active_sales ORDER BY created DESC LIMIT 100').all()).results)
   return fail('No encontrado',404)
  }
@@ -245,7 +273,7 @@ const storeHandler={async fetch(request,env,ctx){
    batch.push(db.prepare('INSERT INTO threads VALUES(?,?,?,?,?)').bind(t.id,visitor,name,1,now))
   }
   if(!agent&&(await db.prepare('SELECT count(*) AS n FROM messages WHERE thread=? AND agent=0 AND ts>?').bind(t.id,now-60000).first()).n>=15)return fail('Espera un minuto para enviar más mensajes.',429)
-  batch.push(db.prepare('INSERT INTO messages (thread,agent,body,ts) VALUES(?,?,?,?)').bind(t.id,agent?1:0,a.body.trim(),now),db.prepare('UPDATE threads SET pending=?,updated=? WHERE id=?').bind(agent?0:1,now,t.id))
+  batch.push(db.prepare('INSERT INTO messages (thread,agent,body,ts) VALUES(?,?,?,?)').bind(t.id,agent?(owner?1:2):0,a.body.trim(),now),db.prepare('UPDATE threads SET pending=?,updated=? WHERE id=?').bind(agent?0:1,now,t.id))
   await db.batch(batch)
   if(!agent)queueAdminPush(ctx,env,newThread?'conversation':'message')
   else queueCustomerReply(ctx,env,t.secret)
@@ -319,18 +347,19 @@ const storeHandler={async fetch(request,env,ctx){
  }
  if(!owner&&!(['/api/stock','/api/barcode'].includes(path)&&support)&&path!=='/api/sale')return fail('Acceso restringido',403)
  const items=await inventory(db)
+ if(path==='/api/campaign'&&owner)return saveCampaign(db,a,items)
  if(path==='/api/barcode'){
   const item=items.get(a.id),barcode=barcodeKey(a.barcode)
   if(!item||!/^[A-Z0-9._-]{3,64}$/.test(barcode))return fail('Elige un producto y revisa el código.')
   if([...items.values()].some(other=>other.id!==item.id&&barcodeKey(other.barcode)===barcode))return fail('El código pertenece a otro producto.',409)
   if(item.barcode&&barcodeKey(item.barcode)!==barcode)return fail('El producto ya tiene un código. Edítalo en Inventario si hace falta corregirlo.',409)
-  const result=await db.prepare('INSERT INTO products (id,n,c,p,img,stock,promo,rev,cost,barcode) VALUES(?,?,?,?,?,?,?,1,?,?) ON CONFLICT(id) DO UPDATE SET barcode=excluded.barcode,rev=products.rev+1 WHERE products.rev=?').bind(item.id,item.n,item.c,item.p,item.img,item.stock,item.promo,item.cost??null,barcode,item.rev).run()
+  const result=await db.prepare('INSERT INTO products (id,n,c,p,img,stock,promo,rev,cost,barcode) VALUES(?,?,?,?,?,?,?,1,?,?) ON CONFLICT(id) DO UPDATE SET barcode=excluded.barcode,rev=products.rev+1 WHERE products.rev=?').bind(item.id,item.n,item.c,item.p,item.img,item.stock,item.campaignPercent?item.manualPromo:item.promo,item.cost??null,barcode,item.rev).run()
   return result.meta.changes?json({barcode}):fail('El catálogo cambió. Actualiza y vuelve a escanear.',409)
  }
  if(path==='/api/stock'){
   const x=items.get(a.id)
   if(!x||x.rev!==a.rev||!Number.isInteger(a.stock)||a.stock<0||a.stock>100000)return fail('Revisa las existencias y actualiza la página.')
-  const r=await db.prepare('INSERT INTO products (id,n,c,p,img,stock,promo,rev) VALUES(?,?,?,?,?,?,?,1) ON CONFLICT(id) DO UPDATE SET stock=excluded.stock,rev=products.rev+1 WHERE products.rev=?').bind(x.id,x.n,x.c,x.p,x.img,a.stock,x.promo,x.rev).run()
+  const r=await db.prepare('INSERT INTO products (id,n,c,p,img,stock,promo,rev) VALUES(?,?,?,?,?,?,?,1) ON CONFLICT(id) DO UPDATE SET stock=excluded.stock,rev=products.rev+1 WHERE products.rev=?').bind(x.id,x.n,x.c,x.p,x.img,a.stock,x.campaignPercent?x.manualPromo:x.promo,x.rev).run()
   return r.meta.changes?json({ok:true}):fail('Actualiza la página.',409)
  }
  if(path==='/api/product'){
@@ -382,6 +411,7 @@ const storeHandler={async fetch(request,env,ctx){
    if(!x||seen.has(l.id)||!Number.isInteger(q)||q<1||q>99||x.rev!==l.rev||x.stock!==null&&q>x.stock)return fail('Revisa las cantidades o actualiza el catálogo.',409)
    seen.add(l.id)
    const price=x.promo??x.p
+   if(l.price!=null&&l.price!==price)return fail('Cambió el precio. Actualiza el catálogo antes de cobrar.',409)
    if(x.cost==null)known=false;else margin+=(Math.round(price*100)-Math.round(x.cost*100))*q
    total+=Math.round(price*100)*q
    lines.push({id:x.id,n:x.n,q,price,stockDebited:x.stock!==null})

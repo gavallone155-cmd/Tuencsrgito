@@ -17,12 +17,13 @@ function renderRails(list){
  region.hidden=!show
  if(!show)return
  const groups=[['Calzado',x=>x.c==='Calzado','Calzado'],['Skincare',x=>x.c==='Belleza'&&/crema|serum|sérum|limpia|protector|mascarilla|hidrat|toner|tónico|mixsoon|facial|skin/i.test(x.n+' '+(x.brand||'')),'Belleza'],...['Infantil','Ropa','Bolsos','Accesorios','Tecnología'].map(c=>[c,x=>x.c===c,c])]
+ if(list.some(x=>x.promo))groups.unshift(['Ofertas destacadas',x=>x.promo,null])
  const content=groups.map(([title,keep,target])=>{
   const products=list.filter(keep).slice(0,10)
   if(!products.length)return ''
   const paused=motionPreference.matches
   const playback=button('shelf-pause','',(paused?'Reanudar ':'Pausar ')+title,'shelf-arrow shelf-pause',paused?'▶':'Ⅱ')
-  return '<section class="category-shelf"><div class="shelf-title"><h2>'+title+'</h2><div>'+button('cat',categories.indexOf(target),'Ver categoría','text')+button('shelf-prev','','Anterior','shelf-arrow','‹')+button('shelf-next','','Siguiente','shelf-arrow','›')+playback+'</div></div><div class="shelf-track" tabindex="0" aria-label="'+title+'">'+products.map(shelfCard).join('')+'</div></section>'
+  return '<section class="category-shelf"><div class="shelf-title"><h2>'+title+'</h2><div>'+(target?button('cat',categories.indexOf(target),'Ver categoría','text'):button('offers','','Ver ofertas','text'))+button('shelf-prev','','Anterior','shelf-arrow','‹')+button('shelf-next','','Siguiente','shelf-arrow','›')+playback+'</div></div><div class="shelf-track" tabindex="0" aria-label="'+title+'">'+products.map(shelfCard).join('')+'</div></section>'
  }).join('')
  if(content!==shelfMarkup){region.innerHTML=content;shelfMarkup=content}
 }

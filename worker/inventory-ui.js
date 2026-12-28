@@ -28,7 +28,7 @@ async function prepareInventoryPhoto(file) {
 }
 
 function edit(item) {
-  const x = item || {};
+  const x = item?.campaignPercent ? {...item,promo:item.manualPromo} : item || {};
   const field=(name,label,type='text',opts='')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" value="'+esc(x[name]??'')+'" '+opts+'></label>';
   modal(item?'Editar producto':'Nuevo producto',
     '<form class="product-editor" id="editor">'+
@@ -43,7 +43,8 @@ function edit(item) {
     '<div class="editor-pair">'+field('p','Precio USD','number','step=".01" min=".01" inputmode="decimal" required')+
     field('stock','Existencias','number','step="1" min="0" max="100000" inputmode="numeric" placeholder="Por confirmar"')+'</div>'+
     field('barcode','Código de barras','text','maxlength="64" autocomplete="off" autocapitalize="characters"')+
-    '<details class="editor-options"><summary>Costo, oferta y enlace de foto</summary>'+
+    '<p id="effectivePrice" class="price-preview" aria-live="polite"></p>'+
+    '<details class="editor-options" '+(x.promo?'open':'')+'><summary>Costo, oferta y enlace de foto</summary>'+
     '<div class="editor-pair">'+field('cost','Costo privado USD','number','step=".01" min="0" inputmode="decimal"')+
     field('promo','Oferta USD','number','step=".01" min=".01" inputmode="decimal"')+'</div>'+
     field('img','Enlace de foto (opcional)','text','maxlength="1500" inputmode="url"')+
@@ -52,6 +53,17 @@ function edit(item) {
   const form=$('editor'), preview=$('editorPreview'), empty=$('editorPhotoEmpty'), resetPhoto=$('editorPhotoReset');
   const photoStatus=$('editorPhotoStatus'), submit=form.querySelector('button[type=submit]');
   const initial=x.img||'';
+  function displayPrice(){
+    const p=Number(form.elements.p.value),promo=Number(form.elements.promo.value);
+    const invalid=promo>0&&promo>=p;
+    form.elements.promo.setCustomValidity(invalid?'La oferta debe ser menor que el precio normal.':'');
+    $('effectivePrice').hidden=!p;
+    $('effectivePrice').textContent=invalid?'Revisa el precio de oferta.':
+      'Precio en la tienda · '+usd(x.campaignPercent?Math.min(promo||p,Math.max(1,Math.round(Math.round(p*100)*(100-x.campaignPercent)/100))/100):promo||p)+(x.campaignPercent?' (promoción vigente)':promo?' (oferta activa)':'');
+  }
+  form.elements.p.oninput=displayPrice;
+  form.elements.promo.oninput=displayPrice;
+  displayPrice();
   let photo='',loading=false,sequence=0;
   const draw=()=>{
     const src=photo||form.elements.img.value.trim();
@@ -88,6 +100,7 @@ function edit(item) {
     const money=value=>value===''?null:Number(value);
     try{
       await api('product',{...a,img:a.img||initial,photo:photo||undefined,id:x.id,rev:x.rev,p:+a.p,cost:money(a.cost),stock:money(a.stock),promo:money(a.promo)});
+      save('catalogChange',Date.now());
       dlg.close();await load();
       reset();$('q').value=a.n;render();
       toast(x.id?'Producto actualizado':'Producto guardado');
@@ -114,4 +127,51 @@ function saleCorrectionForm(sale, action) {
       await load();await showReceipt(sale.id);toast(cancel?'Venta anulada':'Corrección guardada');
     }catch(error){$('error').textContent=error.message;submit.disabled=false;}
   };
+}
+
+async function promotionForm(){
+ let current
+ try{current=await api('campaign')}catch(e){toast(e.message);return}
+ const today=localDay(), active=current.end>=today, chosen=new Set(active?current.ids:[])
+ const status=active?(current.start>today?'Programada':'Activa')+' · '+current.percent+'% hasta el '+current.end.split('-').reverse().join('/'):'Nueva promoción'
+ modal('Promociones','<form id="campaignForm" class="stack">'+
+  '<strong>'+status+'</strong><label>Descuento (%)<input id="percentage" type="number" inputmode="numeric" required min="1" max="99" placeholder="Ej. 30" value="'+(active?current.percent:'')+'"></label>'+
+  '<div class="campaignDates"><label>Desde<input type="date" required id="fromDate" value="'+(active?current.start:today)+'"></label><label>Hasta (inclusive)<input type="date" required id="toDate" min="'+today+'" value="'+(active?current.end:today)+'"></label></div>'+
+  '<label>Aplicar a<select id="scope"><option value="some">Artículos seleccionados</option><option value="all">Toda la tienda</option></select></label>'+
+  '<section id="pick"><input type="search" id="look" aria-label="Buscar productos" placeholder="Producto, categoría o código"><div id="pickList"></div></section>'+
+  '<strong id="campaignCount" aria-live="polite"></strong><small>Horario de Venezuela. Se aplica sobre el precio normal y se conserva la oferta más baja. Solo puede haber una promoción programada a la vez.</small>'+
+  '<button class="dashcta" id="campaignSubmit">'+(active?'Actualizar promoción':'Guardar promoción')+'</button>'+
+  (active?'<button class="dashghost" type="button" id="endCampaign">Finalizar promoción</button>':'')+'</form>')
+ $('scope').value=active&&current.all?'all':'some'
+ function count(){
+  const whole=$('scope').value==='all'
+  $('pick').hidden=whole
+  $('campaignCount').textContent=(whole?all.length:chosen.size)+' artículos · '+($('percentage').value||0)+'% de descuento'
+ }
+ function list(){
+  const q=norm($('look').value.trim())
+  $('pickList').innerHTML=all.filter(x=>norm([x.n,x.c,x.brand,x.barcode,codeOf(x)].join(' ')).includes(q)).map(x=>'<label><input type="checkbox" value="'+esc(x.id)+'" '+(chosen.has(x.id)?'checked':'')+'><span>'+esc(x.n)+'<small>'+esc(x.c)+' · '+usd(x.p)+' · '+codeOf(x)+'</small></span></label>').join('')||'Sin coincidencias'
+ }
+ $('look').oninput=list
+ $('look').onkeydown=e=>{if(e.key==='Enter')e.preventDefault()}
+ $('pickList').onchange=e=>{const x=e.target;chosen[x.checked?'add':'delete'](x.value);count()}
+ $('scope').onchange=$('percentage').oninput=count
+ $('fromDate').onchange=()=>{if($('toDate').value<$('fromDate').value)$('toDate').value=$('fromDate').value}
+ list();count()
+ async function submit(stop){
+  const data={revision:current.revision,stop,percent:+$('percentage').value,start:$('fromDate').value,end:$('toDate').value,all:$('scope').value==='all',ids:[...chosen]}
+  if(!stop&&!data.all&&!chosen.size){$('error').textContent='Selecciona al menos un artículo.';return}
+  if(!confirm(stop?'¿Finalizar esta promoción?':'¿Aplicar el '+data.percent+'% a '+(data.all?'toda la tienda':chosen.size+' artículos')+' del '+data.start+' al '+data.end+'?'))return
+  const form=$('campaignForm')
+  for(const b of form.querySelectorAll('button'))b.disabled=true
+  try{
+   await api('campaign',data)
+   save('catalogChange',Date.now())
+   if(form.isConnected)dlg.close()
+   await load();toast(stop?'Promoción finalizada':'Promoción guardada')
+  }catch(e){if(form.isConnected)$('error').textContent=e.message}
+  finally{for(const b of form.querySelectorAll('button'))b.disabled=false}
+ }
+ $('campaignForm').onsubmit=e=>{e.preventDefault();submit(false)}
+ if(active)$('endCampaign').onclick=()=>submit(true)
 }
