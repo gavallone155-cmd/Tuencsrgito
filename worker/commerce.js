@@ -62,7 +62,7 @@ async function commerceRoute(request,env,url,staff,ctx){
  if(request.method==='GET'&&path==='account'){
   const orders=customer?(await db.prepare('SELECT id,created,method,CASE WHEN EXISTS (SELECT 1 FROM sale_changes c WHERE c.sale_id=shop_orders.id AND c.action=\'void\') THEN \'cancelled\' ELSE status END AS status,total_cents,items FROM shop_orders WHERE customer_account=? ORDER BY created DESC LIMIT 50').bind(customer.email).all()).results:[]
   const rewards=customer?await db.prepare('SELECT points,earned_cents FROM loyalty_progress WHERE email=?').bind(customer.email).first():null
-  return json({customer,orders,balance:await walletBalance(db,customer?.email),points:rewards?.points??0,earned:rewards?.earned_cents??0})
+  return json({customer,orders,policy:customer?await rewardPolicy(db):null,balance:await walletBalance(db,customer?.email),points:rewards?.points??0,earned:rewards?.earned_cents??0})
  }
  if(request.method!=='POST'||request.headers.get('origin')!==url.origin||request.headers.get('content-type')!=='application/json')return fail('Acceso restringido.',403)
  if(+(request.headers.get('content-length')||0)>1000000)return fail('El comprobante es demasiado grande.',413)

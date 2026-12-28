@@ -85,7 +85,12 @@ async function applyMigration(filename) {
 if (!migration.results.length) await applyMigration('drizzle/0014_promotions_wallet_ops.sql');
 await runD1({ sql: 'SELECT must_change, o.wallet_cents FROM auth_accounts CROSS JOIN shop_orders o CROSS JOIN sale_payment_allocations LIMIT 0' });
 
-await applyMigration('drizzle/0015_loyalty.sql');
+const [policy] = await runD1({sql:"SELECT name FROM sqlite_master WHERE type='table' AND name='reward_policy'"});
+if (!policy.results.length) {
+  await applyMigration('drizzle/0015_loyalty.sql');
+  await applyMigration('drizzle/0016_reward_settings.sql');
+}
+await runD1({sql:"SELECT enabled,goal,per_usd,reward,revision FROM reward_policy WHERE id=1"});
 await runD1({ sql: 'SELECT points, earned_cents FROM loyalty_progress LIMIT 0' });
 
 const manifest = {};

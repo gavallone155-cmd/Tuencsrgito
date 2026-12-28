@@ -83,7 +83,7 @@ async function promotionsPage(){
 async function walletPage(query=''){
  const customers=await api('operations/wallet?q='+encodeURIComponent(query))
  if(section!=='wallet')return
- $('dashcontent').innerHTML='<section class="dsection"><h2>Billeteras de clientes</h2><form id="walletSearch" class="row"><label>Cliente<input name="q" value="'+esc(query)+'" placeholder="Nombre o correo"></label><button class="dashghost">Buscar</button><p role="status"></p></form>'+customers.map(c=>'<article class="web-order"><b>'+esc(c.first_name+' '+c.last_name)+'</b><p>'+esc(c.email)+' · Saldo '+usd(c.balance/100)+'</p><small>'+c.points+' de 100 puntos · '+usd(c.earned/100)+' ganados en recompensas</small><br>'+button('wallet-add',c.email,'Abonar saldo','dashcta')+'</article>').join('')+(!customers.length?'<p>No hay clientes registrados que coincidan.</p>':'')+'</section>'
+ $('dashcontent').innerHTML='<section class="dsection"><h2>Billeteras de clientes</h2><form id="walletSearch" class="row"><label>Cliente<input name="q" value="'+esc(query)+'" placeholder="Nombre o correo"></label><button class="dashghost">Buscar</button><p role="status"></p></form>'+customers.map(c=>'<article class="web-order"><b>'+esc(c.first_name+' '+c.last_name)+'</b><p>'+esc(c.email)+' · Saldo '+usd(c.balance/100)+'</p><small>'+c.points+' puntos · '+usd(c.earned/100)+' ganados en recompensas</small><br>'+button('wallet-add',c.email,'Abonar saldo','dashcta')+'</article>').join('')+(!customers.length?'<p>No hay clientes registrados que coincidan.</p>':'')+'</section>'
  bindOperationsForm('walletSearch',a=>walletPage(a.q))
 }
 function walletAdd(email){
@@ -95,4 +95,37 @@ function staffPassword(){
  modal('Crear acceso de empleado','<form id="staffAccessForm" class="form-grid"><label>Correo<input type="email" name="email" required autocomplete="off"></label><label>Rol<select name="role"><option value="cashier">Cajero</option><option value="manager">Encargado</option></select></label><label class="full">Clave temporal<input type="password" name="password" minlength="12" maxlength="128" autocomplete="new-password" required></label><label class="full"><input type="checkbox" id="showTempPassword"> Mostrar clave temporal</label><p class="full">Comparte el correo y la clave temporal en privado. El empleado elegirá su contraseña al entrar.</p><button class="dashcta full">Crear acceso</button><p role="status" class="full"></p></form>')
  $('showTempPassword').onchange=e=>{$('staffAccessForm').elements.password.type=e.target.checked?'text':'password'}
  bindOperationsForm('staffAccessForm',async a=>{await api('operations/staff-password',a);dlg.close();await inlineTeam();toast('Acceso creado')})
+}
+
+async function loyaltyPage(){
+ const r=await api('operations/loyalty')
+ if(section!=='loyalty')return
+ $('dashcontent').innerHTML='<section class="dsection"><form class="form-grid" id="loyaltyForm">'+
+ '<label class="full">Programa de puntos<select name="enabled"><option value="1">Activo</option><option value="0">En pausa</option></select></label>'+
+ '<label>Puntos por cada US$1<input type="number" name="per_usd" inputmode="numeric" required min="1" max="100"></label>'+
+ '<label>Puntos para canjear<input type="number" name="goal" inputmode="numeric" required min="1" max="100000"></label>'+
+ '<label class="full">Abono a la billetera en USD<input name="reward" required inputmode="decimal" maxlength="7"></label>'+
+ '<div class="full loyalty-card"><b>Así lo verá el cliente</b><span id="rewardPreview" aria-live="polite"></span></div>'+
+ '<small class="full">Los cambios se aplican a partir del próximo cobro confirmado. Los puntos y abonos existentes se conservan. El delivery y los pagos con saldo no acumulan puntos. Las anulaciones revierten las recompensas que correspondan.</small>'+
+ '<button class="dashcta full" type="submit">Guardar cambios</button><p role="status" class="full"></p></form></section>'
+ const form=$('loyaltyForm'),f=form.elements
+ f.enabled.value=String(r.enabled);f.per_usd.value=r.per_usd;f.goal.value=r.goal;f.reward.value=(r.reward/100).toFixed(2)
+ function readPolicy(){
+  const amount=f.reward.value.trim().replace(',','.')
+  return {enabled:f.enabled.value==='1',per_usd:Number(f.per_usd.value),goal:Number(f.goal.value),reward:/^\d+(\.\d{1,2})?$/.test(amount)?Math.round(Number(amount)*100):0,revision:r.revision}
+ }
+ form.oninput=()=>{
+  form.querySelector('[role=status]').textContent=''
+  const p=readPolicy()
+  f.reward.setCustomValidity(!p.reward||p.reward>100000?'Indica entre 0,01 y 1000 USD.':p.reward*p.per_usd>100*p.goal?'La recompensa supera el valor de la compra.':'')
+  $('rewardPreview').textContent=form.matches(':valid')?rewardTerms(p):'Revisa los valores para ver el ejemplo.'
+ }
+ form.oninput()
+ bindOperationsForm('loyaltyForm',async(_,current,status)=>{
+  const p=readPolicy()
+  if(!confirm(rewardTerms(p)+' ¿Guardar estas reglas?'))return
+  const saved=await api('operations/loyalty',p)
+  r.revision=saved.revision
+  status.textContent='Reglas de fidelidad guardadas.'
+ })
 }

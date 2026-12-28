@@ -519,6 +519,13 @@ export default {async fetch(request,env,ctx){
  const routed=request.method==='HEAD'&&publicPage?new Request(request.url,{method:'GET',headers:request.headers}):request
  const response=await storeHandler.fetch(routed,env,ctx)
  const headers=new Headers(response.headers)
+ headers.set('X-Content-Type-Options','nosniff')
+ headers.set('X-Frame-Options','DENY')
+ headers.set('Referrer-Policy','no-referrer')
+ headers.set('Permissions-Policy','camera=(self), geolocation=(self), microphone=()')
+ if(!headers.has('content-security-policy'))headers.set('Content-Security-Policy',"frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'")
+ else if(!headers.get('content-security-policy').includes('frame-ancestors'))headers.set('Content-Security-Policy',headers.get('Content-Security-Policy')+"; frame-ancestors 'none'")
+ if(path.startsWith('/api/')||path==='/admin')headers.set('Cache-Control','private, no-store')
  if(url.hostname!==SEO_HOST||(!publicPage&&!shareImage)||response.status>=400)headers.set('X-Robots-Tag','noindex, nofollow')
  return new Response(request.method==='HEAD'?null:response.body,{status:response.status,statusText:response.statusText,headers})
 }}

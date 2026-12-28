@@ -28,9 +28,13 @@ async function checkoutCredits(db,a,customer,sub,shipping){
  return {delivery,sub,shipping,discount,freeShipping,code,total,balance,wallet,due:total-wallet}
 }
 
+async function rewardPolicy(db){
+ return db.prepare('SELECT enabled,per_usd,goal,reward,revision FROM reward_policy WHERE id=1').first()
+}
 async function storeOperations(request,env,url,staff,ctx){
  const path=url.pathname.slice('/api/operations/'.length),db=env.DB,{role,email,owner}=staff
  if(request.method==='GET'){
+  if(path==='loyalty'&&owner)return json(await rewardPolicy(db))
   if(path==='offers-key')return json({publicKey:(await pushKeys(env,true)).public_key})
   if(path==='tasks'&&teamRoles.includes(role)){
    const tasks=(await db.prepare('SELECT * FROM staff_tasks WHERE (?=1 OR assignee=?) ORDER BY complete,id DESC LIMIT 250').bind(owner?1:0,email).all()).results
@@ -49,6 +53,14 @@ async function storeOperations(request,env,url,staff,ctx){
  if(request.method!=='POST'||request.headers.get('origin')!==url.origin||request.headers.get('content-type')!=='application/json')return fail('Acceso restringido.',403)
  const a=await request.json().catch(()=>null)
  if(!a||typeof a!=='object')return fail()
+ if(path==='loyalty'){
+  if(!owner)return fail('Acceso restringido.',403)
+  const {enabled,per_usd,goal,reward,revision}=a
+  if(typeof enabled!=='boolean'||![per_usd,goal,reward,revision].every(Number.isSafeInteger)||per_usd<1||per_usd>100||goal<1||goal>100000||reward<1||reward>100000||per_usd*reward>100*goal)return fail('Revisa los valores. La recompensa no puede superar el importe comprado.')
+  const result=await db.prepare('UPDATE reward_policy SET enabled=?,per_usd=?,goal=?,reward=?,revision=revision+1,actor=? WHERE id=1 AND revision=?').bind(+enabled,per_usd,goal,reward,email,revision).run()
+  if(!result.meta.changes)return fail('Otra persona cambió las reglas. Abre de nuevo Puntos de fidelidad.',409)
+  return json(await rewardPolicy(db))
+ }
  if(path==='offer-subscribe'||path==='offer-unsubscribe'){
   if(!validPushEndpoint(a.endpoint)||!/^[a-f0-9]{64}$/.test(a.optOut??''))return fail('Suscripción inválida.')
   const proof=await sha(a.optOut)

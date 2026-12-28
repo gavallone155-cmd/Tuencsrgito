@@ -50,11 +50,15 @@ function renderRails(list){
  if(content!==shelfMarkup){region.innerHTML=content;shelfMarkup=content}
 }
 
+function rewardTerms(r){
+ if(!r?.enabled)return 'La acumulación de puntos está en pausa. Conservas tus puntos y el saldo de tu billetera.'
+ return 'Por cada US$1 en productos acumulas '+r.per_usd+(r.per_usd===1?' punto.':' puntos.')+' Cada '+r.goal+(r.goal===1?' punto':' puntos')+' recibes '+usd(r.reward/100)+' en tu billetera.'
+}
 async function showCustomerAccount(mode='login',after=null){
  if(mode==='login'){const data=await api('shop/account');shopAccount=data.customer
   if(shopAccount){
    if(after)return after()
-   modal('Mi cuenta','<p>'+esc(shopAccount.first_name+' '+shopAccount.last_name)+'</p><p><b>Billetera · '+usd(data.balance/100)+'</b></p><section class="loyalty-card"><h3>Mis puntos</h3><b>'+data.points+' de 100 puntos</b><progress max="100" value="'+data.points+'" aria-label="Progreso hacia el próximo dólar"></progress><p>Por cada US$1 en productos acumulas 1 punto. Al llegar a 100, recibes US$1 en tu billetera.</p><small>Ya has ganado '+usd(data.earned/100)+' en recompensas. Se acumulan los centavos. Se excluyen el envío y los pagos con saldo. Las anulaciones ajustan los puntos y las recompensas.</small></section><h3>Mis pedidos</h3>'+shopOrdersHTML(data.orders,false)+button('shop-logout','','Cerrar sesión','btn light'))
+   modal('Mi cuenta','<p>'+esc(shopAccount.first_name+' '+shopAccount.last_name)+'</p><p><b>Billetera · '+usd(data.balance/100)+'</b></p><section class="loyalty-card"><h3>Mis puntos</h3><b>'+data.points+' de '+data.policy.goal+' puntos</b><progress max="'+data.policy.goal+'" value="'+Math.min(data.points,data.policy.goal)+'" aria-label="Progreso hacia la recompensa"></progress><p>'+rewardTerms(data.policy)+'</p><small>Ya has ganado '+usd(data.earned/100)+' en recompensas. Se acumulan los centavos. Se excluyen el envío y los pagos con saldo. Las anulaciones ajustan los puntos y las recompensas.</small></section><h3>Mis pedidos</h3>'+shopOrdersHTML(data.orders,false)+button('shop-logout','','Cerrar sesión','btn light'))
    return
   }
  }
@@ -144,8 +148,8 @@ async function shopCheckout(){
  if(!entries().length)return showBag()
  modal('Finalizar pedido','<p id="checkoutWait">Preparando tu pedido…</p>'+button('bag','','Volver a la bolsa','text'))
  const wait=$('checkoutWait')
- let config,customer,balance
- try{[{customer,balance},config]=await Promise.race([Promise.all([api('shop/account'),api('shop/config')]),new Promise((_,reject)=>setTimeout(()=>reject(Error('Revisa la conexión e intenta de nuevo.')),12000))])}
+ let config,customer,balance,policy
+ try{[{customer,balance,policy},config]=await Promise.race([Promise.all([api('shop/account'),api('shop/config')]),new Promise((_,reject)=>setTimeout(()=>reject(Error('Revisa la conexión e intenta de nuevo.')),12000))])}
  catch(e){if(wait.isConnected)wait.textContent=e.message;return}
  if(!wait.isConnected||!dlg.open)return
  shopAccount=customer
@@ -154,7 +158,7 @@ async function shopCheckout(){
  const shipping=!!delivery
  modal('Finalizar pedido','<form id="webCheckout"><p><b>Entrega y pago</b><br>'+esc(customer.first_name+' '+customer.last_name)+' · '+esc(customer.email)+'</p>'+
  (shipping?'<h3>Delivery a domicilio</h3><label>Teléfono o WhatsApp<input name="phone" type="tel" autocomplete="tel" required maxlength="30" minlength="7"></label><label>Dirección y punto de referencia<textarea name="address" required minlength="5" maxlength="300" rows="2" placeholder="Sector, calle, casa o edificio"></textarea></label><div class="pinBox" id="destinationMap"></div><small>Desde Las Acacias · $0,55 por km en línea recta, mínimo $1,50. La tienda confirma la cobertura antes del despacho.</small>':'<p>Retiro en C.C. Lameda, local 10</p>')+
- '<small>Acumulas 1 punto por dólar en productos al confirmarse la compra. Cada 100 puntos se abona US$1 a tu billetera.</small>'+
+ '<small>'+rewardTerms(policy)+'</small>'+
  '<fieldset class="editor-options"><legend>Cupón y billetera</legend><label>Código de promoción<input name="promo" maxlength="24" autocapitalize="characters" autocomplete="off"></label><label><input type="checkbox" name="wallet" '+(balance>0?'':'disabled')+'> Usar billetera · '+usd(balance/100)+'</label><button id="applyCheckoutCredits" type="button" class="dashghost">Aplicar y actualizar total</button><small id="creditStatus" role="status"></small></fieldset>'+
  '<div id="paySummary" aria-live="polite"></div><label>Cómo quieres pagar<select name="method"><option value="store">'+(shipping?'Coordinar pago con la tienda':'Pagar en tienda al retirar')+'</option><option value="mobile">Pago móvil en Bs.</option><option value="transferBs">Transferencia en Bs.</option><option value="zelle">Zelle</option></select></label><div id="zelleProof" hidden><p id="paymentInfo"></p><div id="rateInfo" role="status"></div><label>Adjuntar captura del pago<input type="file" name="proof" accept="image/jpeg,image/png,image/webp"></label><small>La tienda verificará el abono antes de confirmar.</small></div><button class="btn red" type="submit">Enviar pedido</button></form>'+button('bag','','Volver a la bolsa','text'))
  const form=$('webCheckout'),method=form.elements.method,upload=form.elements.proof,submit=form.querySelector('button[type=submit]')
