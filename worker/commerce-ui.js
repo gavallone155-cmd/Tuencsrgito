@@ -10,17 +10,21 @@ function shelfCard(item){
   '<div class="shelf-copy">'+button('detail',item.id,item.n,'shelf-name')+
   '<div class="shelf-footer"><span>'+tilePrice(item)+'</span>'+button('add',item.id,'Añadir '+item.n+' a mi bolsa','shelf-add','+')+'</div></div></article>'
 }
+let shelfMarkup=''
 function renderRails(list){
  const region=$('categoryRails')
  const show=!admin&&!cat&&!onlyFav&&!$('q').value.trim()&&$('sort').value==='rank'&&!['brand','size','budget'].some(id=>$(id).value)
  region.hidden=!show
  if(!show)return
  const groups=[['Calzado',x=>x.c==='Calzado','Calzado'],['Skincare',x=>x.c==='Belleza'&&/crema|serum|sérum|limpia|protector|mascarilla|hidrat|toner|tónico|mixsoon|facial|skin/i.test(x.n+' '+(x.brand||'')),'Belleza'],...['Infantil','Ropa','Bolsos','Accesorios','Tecnología'].map(c=>[c,x=>x.c===c,c])]
- region.innerHTML=groups.map(([title,keep,target])=>{
+ const content=groups.map(([title,keep,target])=>{
   const products=list.filter(keep).slice(0,10)
   if(!products.length)return ''
-  return '<section class="category-shelf"><div class="shelf-title"><h2>'+title+'</h2><div>'+button('cat',categories.indexOf(target),'Ver categoría','text')+button('shelf-prev','','Anterior','shelf-arrow','‹')+button('shelf-next','','Siguiente','shelf-arrow','›')+'</div></div><div class="shelf-track" tabindex="0" aria-label="'+title+'">'+products.map(shelfCard).join('')+'</div></section>'
+  const paused=motionPreference.matches
+  const playback=button('shelf-pause','',(paused?'Reanudar ':'Pausar ')+title,'shelf-arrow shelf-pause',paused?'▶':'Ⅱ')
+  return '<section class="category-shelf"><div class="shelf-title"><h2>'+title+'</h2><div>'+button('cat',categories.indexOf(target),'Ver categoría','text')+button('shelf-prev','','Anterior','shelf-arrow','‹')+button('shelf-next','','Siguiente','shelf-arrow','›')+playback+'</div></div><div class="shelf-track" tabindex="0" aria-label="'+title+'">'+products.map(shelfCard).join('')+'</div></section>'
  }).join('')
+ if(content!==shelfMarkup){region.innerHTML=content;shelfMarkup=content}
 }
 
 async function showCustomerAccount(mode='login',after=null){
