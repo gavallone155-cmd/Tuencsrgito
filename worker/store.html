@@ -585,6 +585,10 @@ body.dash .desktopMore{display:none!important}
 #paySummary,#bagRate:not(:empty),#rateInfo:not(:empty){background:#edf5fa;border-radius:12px;padding:12px 14px;line-height:1.5;color:#103556}
 #paySummary b,#rateInfo b{font-size:1.18em;display:block}
 #bagRate small,#rateInfo small{display:block}
+#hero.motion[data-clip=ellos]{background:linear-gradient(115deg,#eff7ff,#c4dcf0)}
+#hero.motion[data-clip=ellos] #heroProduct{background:transparent;box-shadow:none;overflow:visible;right:4%;filter:drop-shadow(0 10px 8px #0b28402e)}
+#hero.motion[data-clip=ellos] a{background:var(--blue);color:white;font-size:clamp(12px,3.4vw,17px);padding-inline:clamp(12px,4vw,25px)}
+#hero.motion[data-clip=ellos] h1 em{color:var(--blue)}
 </style>
 <div id="adminSplash" role="status"><img src="/app-icon-180.png?v=2" width="62" height="62" alt=""><span>Abriendo el panel de Tu Encarguito…</span></div>
 <div class="bar"><span data-icon="pin"></span>Valera · Retira en el C.C. Lameda, local 10</div>
@@ -1214,6 +1218,7 @@ setInterval(checkInbox,3500)
 const slides=[
  ['SKINCARE','Bienvenidos a','Tu Encarguito','Ver catálogo','welcome','',true],
  ['PARA ELLAS','Estilo a','lunares','Ver top','ellas','7ce53e90-3cd6-5bf7-95b5-c0963f21d7e8',true],
+ ['PARA ELLOS','Franela','Tommy','Comprar franela','ellos','49e86462-ce7d-5e52-92e5-6642c0df3db9',true],
  ['TECNOLOGÍA','Beats','Solo 4','Ver audífonos','solo4','d385f91d-851d-59ea-9237-7e5487308106'],
  ['PARA TUS NIÑOS','Mi primer','peluche','Ver conjunto','kids','492d0ccb-47ea-5c01-9411-19ee5d99b57c',true],
  ['ADIDAS','Runfalcon','en azul','Ver calzado','runfalcon','14293571-3b92-5b4b-9a6b-ed60aa5c8e3a'],
@@ -1237,6 +1242,9 @@ function slide(i){
  const featured=$('heroProduct')
  featured.hidden=!still
  featured.innerHTML=still?(id?productArtwork(map[id],"hero"):'<img class="heroStill" src="/foto/cefe869e-eedb-5781-8927-dc39b126f189-vista-1" alt="Set de skincare Medicube">'):''
+ if(img==='ellos'&&map[id].img==='/foto/'+id){
+  featured.innerHTML='<svg class="heroStill" viewBox="-10 0 740 1020" role="img" aria-label="'+esc(map[id].n)+'"><defs><clipPath id="tommyOutline"><path d="M1 341 Q29 250 44 136 Q49 106 96 68 L234 24 L240 43 L253 40 Q276 76 418 72 Q451 72 480 58 L492 61 L497 44 Q553 72 609 88 Q634 99 665 166 L716 471 L655 494 L654 518 Q628 543 596 540 L594 730 L577 829 L572 989 Q553 1004 468 963 Q429 946 359 973 Q336 979 263 934 L72 909 L81 790 L85 475 L80 459 L68 470 L1 424Z"/></clipPath></defs><image width="788" height="1050" href="'+esc(originalPhoto(map[id].img))+'" clip-path="url(#tommyOutline)"/></svg>'
+ }
  h.classList.toggle('motion',!!id)
  h.style.backgroundImage=''
  if(!clip.hidden){
