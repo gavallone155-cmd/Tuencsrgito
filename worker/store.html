@@ -1,5 +1,6 @@
 <!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="preload" as="image" href="/foto/hero?v=4" fetchpriority="high"><link rel="icon" href="/foto/logo?v=4"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" sizes="180x180" href="/app-icon-180.png?v=2"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Tu Encarguito"><meta name="theme-color" content="#f3f5f8"><!--seo-home-meta-->
+<script>if(location.pathname==='/admin')document.documentElement.classList.add('openingAdmin')</script>
+<link rel="preload" as="image" href="/foto/cefe869e-eedb-5781-8927-dc39b126f189-vista-1" fetchpriority="high"><link rel="icon" href="/foto/logo?v=4"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" sizes="180x180" href="/app-icon-180.png?v=2"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Tu Encarguito"><meta name="theme-color" content="#f3f5f8"><!--seo-home-meta-->
 <style>
 *{box-sizing:border-box}body{font:16px/1.45 Arial,Helvetica,sans-serif;margin:0;color:#09234b;--red:#d41d39;--blue:#072650;--line:#dfe5ec}button,select,input,a{font:inherit;color:inherit}a{text-decoration:none}button,select,a{cursor:pointer}button{background:none;border:0;padding:0}input,select{background:white;min-width:0;max-width:100%;padding:11px;border-radius:9px;border:1px solid #cbd4e0}select{appearance:none;padding-right:30px;background:white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9'%3E%3Cpath d='M1 1L7 7L13 1' stroke='%23072650' stroke-width='1.8' fill='none'/%3E%3C/svg%3E") no-repeat right 10px center}svg{width:23px;height:23px;flex:none;vertical-align:middle;stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8}
 h1,h2,h3,p{margin:0}h1,h2,h3{line-height:1.08;letter-spacing:-.035em}h2{font-size:clamp(25px,3vw,36px)}.wrap{width:min(92%,1340px);margin:auto}.row,header,.logo,.btn,nav,.icon,.bar,.qty{display:flex;align-items:center;gap:12px}.row{flex-wrap:wrap}.between,header{justify-content:space-between}.bar{justify-content:center;background:var(--blue);color:white;font-size:14px;padding:8px;gap:7px}.bar svg{width:16px;height:16px}header{gap:4%;padding:17px 0}.logo{font-weight:900;letter-spacing:-1px;font-size:23px;line-height:1;gap:10px}.logo i{background:url(/foto/logo?v=4) center 8.6% / 184% auto;width:60px;height:60px;border-radius:50%;display:block}.logo small{display:block;font-size:12px;color:var(--red);letter-spacing:2px;margin-top:6px}.search{flex:1;max-width:620px;display:flex;align-items:center;background:#f3f6f9;border-radius:40px;padding:0 18px;gap:10px}.search input{width:100%;padding:13px 0;background:none;border:none;outline:none}.search:focus-within{outline:2px solid #5881aa}.tools{display:flex;align-items:center;gap:20px}.icon{gap:6px;font-weight:bold;font-size:14px;min-height:42px}.count{height:21px;min-width:21px;background:var(--red);border-radius:21px;color:white;font-size:13px;display:grid;place-items:center}.hero{background:#b5d9f5 url(/foto/hero?v=4) center 25%/cover no-repeat;position:relative;border-radius:22px;padding:4.4% 5.4%;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;isolation:isolate;overflow:hidden;min-height:clamp(310px,32vw,468px)}.hero h1{font-size:clamp(46px,5.2vw,77px);letter-spacing:-.055em;line-height:.99}.hero p{margin:17px 0 23px;font-size:clamp(16px,1.45vw,21px);max-width:43%}.btn{padding:13px 23px;border-radius:30px;background:var(--blue);color:white;justify-content:center;font-weight:bold;line-height:1.25;text-align:center}.red{background:var(--red)}.light{color:var(--blue);background:#eef3f8}.green{background:#096c4d}.btn:hover{filter:brightness(1.14)}.btn:disabled{opacity:.5;cursor:default}.text{font-weight:bold;text-decoration:underline;text-underline-offset:4px}.sub,small{color:#55647a;font-size:14px}.hero .btn{padding:15px 28px}nav{overflow:auto;scrollbar-width:none;gap:29px;padding:0 1px;margin-bottom:16px;border-bottom:1px solid var(--line)}nav button{padding:11px 0 14px;white-space:nowrap;font-weight:600;font-size:15px;border-bottom:3px solid transparent}nav .on,nav button:hover,.active{color:var(--red);border-color:var(--red)}.active svg{fill:currentColor}
@@ -519,14 +520,35 @@ dialog .line .thumb .fallback{font-size:10px;display:grid;place-items:center;lin
 #hero[data-clip="hero?v=4"] video:not([hidden]){position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:70% center;mix-blend-mode:normal;z-index:0;pointer-events:none}
 #hero[data-clip="hero?v=4"] :is(.city,h1,a){position:relative;z-index:1}
 @media(max-width:680px){#hero[data-clip="hero?v=4"] video:not([hidden]){object-position:74% center;mask-image:linear-gradient(90deg,transparent 20%,black 58%)}}
+html.openingAdmin body>*:not(#adminSplash){display:none!important}
+#adminSplash{display:none}
+html.openingAdmin #adminSplash{display:grid;justify-items:center;align-content:center;gap:16px;min-height:100dvh;background:#f1f5f8;color:#13385c;font:600 16px Arial,sans-serif}
+#adminSplash img{border-radius:16px}
+#adminSplash a{padding:12px;text-decoration:underline}
+#hero[data-clip=welcome]{background:linear-gradient(108deg,#fff4ed,#f6d7d9);aspect-ratio:3.65;min-height:250px}
+#hero[data-clip=welcome] #heroProduct{background:transparent;box-shadow:none;mix-blend-mode:multiply}
+#hero[data-clip=welcome] h1{font:850 clamp(34px,4.55vw,68px)/1.04 Arial,sans-serif;margin:13px 0 20px;letter-spacing:-.055em}
+#hero[data-clip=welcome] a{background:#092f57;color:white;border:0;border-radius:40px;box-shadow:none}
+#hero[data-clip=welcome] .city{font:750 12px Arial,sans-serif;letter-spacing:.09em}
+@media(max-width:680px){
+ #hero[data-clip=welcome]{aspect-ratio:1.85;min-height:165px}
+ #hero[data-clip=welcome] h1{font-size:clamp(19px,5.7vw,35px);margin:10px 0 15px}
+ #hero[data-clip=welcome] .city{font-size:10px}
+ #hero[data-clip=welcome] .city:before{display:none}
+}
+#hero.motion[data-clip=ellas]{background:linear-gradient(115deg,#f9eee8,#e7c1bf)}
+#hero.motion[data-clip=ellas] #heroProduct{width:auto;aspect-ratio:3/4;max-width:42%;right:6%}
+#hero.motion[data-clip=ellas] img[src^="/foto/7ce53e90-"]{height:165%;width:100%;object-fit:cover;object-position:center 45%;transform:translateY(-15.5%)}
+#hero.motion[data-clip=ellas] a{background:#701f35}
 </style>
+<div id="adminSplash" role="status"><img src="/app-icon-180.png?v=2" width="62" height="62" alt=""><span>Abriendo el panel de Tu Encarguito…</span></div>
 <div class="bar"><span data-icon="pin"></span>Valera · Retira en el C.C. Lameda, local 10</div>
 <header class="wrap"><a class="logo" href="/"><i></i><div>Tu Encarguito</div></a>
 <label class="search"><span data-icon="search"></span><input id="q" type="search" placeholder="Busca productos, marcas o tallas" aria-label="Buscar productos"><button type="button" aria-label="Buscar" data-action="search" data-icon="search"></button></label>
 <div class="tools"><button id="favorites" class="icon" aria-label="Favoritos" data-action="favlist"><i data-icon="heart"></i><span>Favoritos</span></button><button class="icon" data-action="bag" aria-label="Abrir bolsa"><i data-icon="bag"></i><span id="bagtitle">Mi bolsa</span><b class="count" id="count">0</b></button></div></header><div class="wrap" id="shopAccountLink" hidden><button class="text" data-action="shop-account">Mi cuenta</button></div>
 <main class="wrap"><nav id="cats" aria-label="Categorías"></nav>
 <div id="newYear" hidden><b>¡Feliz Año 2027!</b> Te desea Tu Encarguito</div>
-<section class="hero" id="hero" data-clip="hero?v=4"><video playsinline muted loop hidden preload="metadata" id="featuredClip" aria-hidden="true"></video><div id="heroProduct" hidden></div><div class="city">USA · VALERA</div><h1>Bienvenidos a<br><em>Tu Encarguito</em></h1><a class="btn red" href="#shop">Ver catálogo</a><div class="slideControls"><button class="dot" aria-label="Banner 1" aria-pressed="true"></button><button class="dot" aria-label="Banner 2" aria-pressed="false"></button><button class="dot" aria-label="Banner 3" aria-pressed="false"></button><button id="heroPause" aria-label="Pausar banners">Ⅱ</button></div></section>
+<section class="hero" id="hero" data-clip="welcome"><video playsinline muted loop hidden preload="metadata" id="featuredClip" aria-hidden="true"></video><div id="heroProduct"><img class="heroStill" src="/foto/cefe869e-eedb-5781-8927-dc39b126f189-vista-1" alt="Set de skincare Medicube"></div><div class="city">SKINCARE</div><h1>Bienvenidos a<br><em>Tu Encarguito</em></h1><a class="btn red" href="#shop">Ver catálogo</a><div class="slideControls"><button class="dot" aria-label="Banner 1" aria-pressed="true"></button><button class="dot" aria-label="Banner 2" aria-pressed="false"></button><button class="dot" aria-label="Banner 3" aria-pressed="false"></button><button id="heroPause" aria-label="Pausar banners">Ⅱ</button></div></section>
 <div class="brandrow" id="brands"><span>COMPRAR POR MARCA</span><div class="carousel" aria-label="Marcas" tabindex="0"><button data-action="brand" data-id="ADIDAS">adidas</button><button data-action="brand" data-id="NIKE">NIKE</button><button data-action="brand" data-id="ZARA">ZARA</button><button data-action="brand" data-id="TOMMY HILFIGER">TOMMY HILFIGER</button><button data-action="brand" data-id="GYMSHARK">GYMSHARK</button><button data-action="brand" data-id="REEBOK">Reebok</button><button data-action="brand" data-id="PUMA">PUMA</button><button data-action="brand" data-id="CARTER’S">Carter’s</button><button data-action="brand" data-id="H&M">H&M</button><button data-action="brand" data-id="GUESS">GUESS</button><button data-action="brand" data-id="LEVI’S">Levi’s</button><button data-action="brand" data-id="NEW BALANCE">New Balance</button><button data-action="brand" data-id="KIPLING">Kipling</button><button data-action="brand" data-id="CALVIN KLEIN">Calvin Klein</button><button data-action="brand" data-id="MAYBELLINE">Maybelline</button><button data-action="brand" data-id="BEATS">Beats</button></div><button id="pause" aria-label="Pausar marcas" title="Pausar marcas">Ⅱ</button></div><section class="admin" id="panel" hidden><h1>Administración</h1><div class="metrics" id="metrics"></div><div class="row"><button class="btn" id="inbox" data-action="inbox">Mensajes</button><button class="btn" data-action="team">Equipo</button><button class="btn" data-action="report">Control de ventas</button><button class="btn" data-action="new">Nuevo producto</button><button class="btn light" data-action="export">Exportar inventario</button><button class="btn light" data-action="history">Ventas</button><button class="btn light" data-action="bag">Punto de venta</button><a href="/" class="text">Tienda</a></div><p class="sub">Usa el buscador para localizar artículos. Edita las existencias y el precio de oferta o añade artículos al punto de venta.</p></section>
 <div class="wrap" id="categoryRails" hidden></div><section id="shop"><div class="row between sortrow"><h2 id="heading">Catálogo</h2><select id="sort" aria-label="Ordenar"><option value="rank">Destacados</option><option value="asc">Menor precio</option><option value="desc">Mayor precio</option><option value="promo">En oferta</option></select><button type="button" id="filterToggle" aria-expanded="false" aria-controls="productFilters">Filtros</button></div><div class="filters" id="productFilters"><select id="brand" aria-label="Marca"><option value="">Todas las marcas</option></select><select id="size" aria-label="Talla"><option value="">Tallas</option></select><input id="budget" type="number" min="0" placeholder="Hasta $" aria-label="Precio máximo en dólares"><button data-action="reset">Limpiar</button><p class="sub" id="summary" aria-live="polite"></p></div><div id="loading">Cargando catálogo…</div><div class="grid" id="items"><!--first-products--></div><button class="btn light center" id="more" data-action="more" hidden>Ver más productos</button></section>
 <details><summary>¿Cómo hago mi pedido?</summary><p>Agrega los artículos a tu bolsa y abre la consulta en WhatsApp. Envía el mensaje para que la tienda confirme talla, disponibilidad, precio final y forma de pago. La consulta no reserva productos ni genera cobros.</p></details>
@@ -623,18 +645,18 @@ async function load(){
  try{
  const r=await api('catalog')
  if(request!==catalogRequest)return
- if(admin&&!r.admin){$('loading').hidden=false;$('loading').innerHTML='<p>La sesión del administrador venció.</p><a class="dashcta" href="/admin">Volver a iniciar sesión</a>';return}
+ if(admin&&!r.admin){$('adminSplash').innerHTML='<a href="/admin">Volver a iniciar sesión</a>';$('loading').hidden=false;$('loading').innerHTML='<p>La sesión del administrador venció.</p><a class="dashcta" href="/admin">Volver a iniciar sesión</a>';return}
  setupTeam(r)
  $('adminlink').hidden=false
  $('panel').hidden=!admin;$('bagtitle').textContent=admin?'Caja':'Mi bolsa'
  $('loading').hidden=true
  useCatalog(r)
- if(!admin){slide(0);pauseHero()}if(admin){buildDash();if(['home','sales','expenses','reports','payroll'].includes(section))refreshFinance()}
+ if(!admin){slide(0);pauseHero()}if(admin){buildDash();document.documentElement.classList.remove('openingAdmin');if(['home','sales','expenses','reports','payroll'].includes(section))refreshFinance()}
  if(!admin&&location.search){const id=new URLSearchParams(location.search).get('producto');if(map[id]&&map[id].stock!==0)detail(map[id])}
- }catch{$('loading').hidden=false;$('loading').innerHTML='No se pudo cargar el catálogo. <button class="text" data-action="retry">Reintentar</button>'}
+ }catch{if(admin)$('adminSplash').innerHTML='<a href="/admin">No se pudo abrir el panel. Reintentar</a>';$('loading').hidden=false;$('loading').innerHTML='No se pudo cargar el catálogo. <button class="text" data-action="retry">Reintentar</button>'}
 }
 const originalPhoto=src=>/^\/foto\/[a-zA-Z0-9_.-]+$/.test(src)?src+'?calidad=original':src
-const photo=(x,cls='',original=false)=>'<img class="'+cls+'" src="'+esc(original?originalPhoto(x.img):x.img)+'"'+(cls==='catalogPhoto'&&originalPhoto(x.img)!==x.img?' srcset="'+esc(x.img)+' 1x, '+esc(originalPhoto(x.img))+' 2x"':'')+' alt="'+esc(x.n)+'" '+(original?'fetchpriority="high"':'loading="lazy"')+' decoding="async">'
+const photo=(x,cls='',original=false)=>'<img class="'+cls+'" src="'+esc(original||cls==='catalogPhoto'?originalPhoto(x.img):x.img)+'"'+' alt="'+esc(x.n)+'" '+(original?'fetchpriority="high"':'loading="lazy"')+' decoding="async">'
 document.addEventListener('load',e=>{
  const im=e.target
  if(im.tagName==='IMG'&&im.src.includes('/foto/'))im.classList.toggle('capture',im.naturalHeight>im.naturalWidth*1.95)
@@ -1121,14 +1143,14 @@ setInterval(async()=>{
 setInterval(refreshLog,4500)
 setInterval(checkInbox,3500)
 const slides=[
- ['USA · VALERA','Bienvenidos a','Tu Encarguito','Ver catálogo','hero?v=4',''],
+ ['SKINCARE','Bienvenidos a','Tu Encarguito','Ver catálogo','welcome','',true],
+ ['PARA ELLAS','Estilo a','lunares','Ver top','ellas','7ce53e90-3cd6-5bf7-95b5-c0963f21d7e8',true],
  ['TECNOLOGÍA','Beats','Solo 4','Ver audífonos','solo4','d385f91d-851d-59ea-9237-7e5487308106'],
  ['PARA TUS NIÑOS','Mi primer','peluche','Ver conjunto','kids','492d0ccb-47ea-5c01-9411-19ee5d99b57c',true],
  ['ADIDAS','Runfalcon','en azul','Ver calzado','runfalcon','14293571-3b92-5b4b-9a6b-ed60aa5c8e3a'],
  ['PARA REGALAR','Figuras de','colección','Ver figura','toys','c50c72ee-7b17-52d0-81d2-ba662674e989',true],
- ['BELLEZA','Un mimo','para ti','Ver Medicube','care','cefe869e-eedb-5781-8927-dc39b126f189',true],
- ['PARA TUS NIÑOS','Dulces','abrazos','Ver conjunto','kids','09df3753-0a7c-5623-b962-46cca5a46116',true],
-
+ 
+ ['MODA','Tu estilo,','sin fronteras','Ver colección','hero?v=4','']
 ]
 let index=0,paused=motionPreference.matches
 const hero=$('hero')
@@ -1145,12 +1167,12 @@ function slide(i){
  clip.pause();clip.hidden=!!still||(!id&&paused);h.dataset.clip=img
  const featured=$('heroProduct')
  featured.hidden=!still
- featured.innerHTML=still?productArtwork(map[id],"hero"):''
+ featured.innerHTML=still?(id?productArtwork(map[id],"hero"):'<img class="heroStill" src="/foto/cefe869e-eedb-5781-8927-dc39b126f189-vista-1" alt="Set de skincare Medicube">'):''
  h.classList.toggle('motion',!!id)
  h.style.backgroundImage=''
  if(!clip.hidden){
   clip.poster=id?map[id].img:'/foto/hero?v=4'
-  clip.src=id?'/media/'+img+'.mp4':'/media/welcome.mp4?v=7f9a739'
+  clip.src=id?'/media/'+img+'.mp4':'/media/welcome.mp4?v=moda2'
   clip.onerror=()=>{clip.hidden=true}
   if(!paused&&!document.hidden&&!dlg.open)clip.play().catch(()=>{})
  }
@@ -1255,6 +1277,7 @@ function buildDash(){
  let restored
  try{restored=sessionStorage.getItem('teRefreshSection');sessionStorage.removeItem('teRefreshSection')}catch{}
  const permitted=groups.flatMap(([,options])=>options.map(([key])=>key))
+ if(!restored&&performance.getEntriesByType('navigation')[0]?.type==='reload')restored=history.state?.storeSection
  if(permitted.includes(restored))return switchDash(restored)
  switchDash(target==='avisos'&&role!=='cashier'?'store-settings':target==='chat'&&role!=='cashier'?'chat':target==='web-orders'&&owner?'web-orders':owner?'home':role==='manager'?'stock':'pos')
  if(target==='avisos')$('avisos')?.scrollIntoView({block:'start'})
@@ -1263,6 +1286,7 @@ function switchDash(k){
  if(!admin||(!owner&&['home','sales','team','expenses','reports','web-orders','payroll'].includes(k))||(role==='cashier'&&['chat','orders','accounts','store-settings'].includes(k)))return
  setMenuOpen(false)
  section=k
+ try{history.replaceState({...history.state,storeSection:k},'')}catch{}
  if(k==='pos'||k==='stock')syncStore()
  $('dashSettingsTools').hidden=!(k==='team'||k==='store-settings')
  const fin=['home','sales','expenses','reports','payroll'].includes(k)
