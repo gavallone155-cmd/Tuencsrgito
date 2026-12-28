@@ -402,6 +402,17 @@ dialog .line .thumb .fallback{font-size:10px;display:grid;place-items:center;lin
 .shelf-track{scrollbar-width:none}
 .shelf-track::-webkit-scrollbar{display:none}
 #hero{overflow:hidden}
+
+/* Keep product rails free of the browser's large touch-focus border. */
+.shelf-track:focus,.carousel:focus{outline:none!important}
+.shelf-track:focus-visible,.carousel:focus-visible{outline:none!important}
+.shelf-track:focus-visible .shelf-card:first-child,.carousel:focus-visible button:first-child{outline:2px solid #607a92;outline-offset:-2px}
+@media (pointer:coarse){.shelf-track:focus-visible .shelf-card:first-child,.carousel:focus-visible button:first-child{outline:none}}
+.scan-frame:not([hidden]){display:block;position:relative;width:100%;aspect-ratio:16/9;max-height:250px;border-radius:14px;overflow:hidden;background:#132a3e;margin-top:6px}
+.scan-frame[hidden]{display:none!important}
+.scan-frame #scanVideo{display:block;width:100%;height:100%;max-height:none;object-fit:contain;border-radius:0}
+.scan-guide{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:82%;height:40%;border:2px solid #fff;border-radius:9px;box-shadow:0 0 0 160px #07172740;pointer-events:none}
+.scan-guide:after{content:'';position:absolute;left:6%;right:6%;top:50%;height:1px;background:#b6f6d7;box-shadow:0 0 8px #b6f6d7}
 </style>
 <div class="bar"><span data-icon="pin"></span>Valera · Retira en el C.C. Lameda, local 10</div>
 <header class="wrap"><a class="logo" href="/"><i></i><div>Tu Encarguito</div></a>
@@ -614,7 +625,7 @@ function moveCarousel(track,direction,loop=false){
  requestAnimationFrame(glide)
 }
 function canAutoAdvance(track){
- if(!track.getClientRects().length||track.matches(':active,:has(:focus-visible)')||hoverPointer.matches&&track.matches(':hover'))return false
+ if(!track.getClientRects().length||track.matches(':active,:has(button:focus-visible)')||(!matchMedia('(pointer:coarse)').matches&&track.matches(':focus-visible'))||hoverPointer.matches&&track.matches(':hover'))return false
  if(performance.now()-(lastInteraction.get(track)??-Infinity)<carouselInterval)return false
  const rect=track.getBoundingClientRect()
  return rect.top<window.innerHeight&&rect.bottom>0
