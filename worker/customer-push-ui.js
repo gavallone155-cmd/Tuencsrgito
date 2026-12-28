@@ -90,12 +90,12 @@ function showCustomerPush() {
       await api('customer-push/subscribe', subscription.toJSON());
       available.subscription = subscription;
       save(customerKey, 'enabled');
-      showActive();
+      hide();
+      toast('Activaste las notificaciones de Tu Encarguito');
       try {
         await api('customer-push/test', { endpoint: subscription.endpoint });
-        status.textContent = 'Se envió «Activaste las notificaciones de Tu Encarguito».';
       } catch {
-        status.textContent = 'Avisos registrados. El servicio todavía no confirmó el mensaje de prueba.';
+        toast('Avisos registrados. El envío de prueba no se pudo confirmar.');
       }
     } catch (error) {
       status.textContent = Notification.permission === 'denied'

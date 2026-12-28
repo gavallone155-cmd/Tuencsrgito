@@ -102,7 +102,7 @@ function installAdminNotifications(side){
 
 window.addEventListener('hashchange',()=>{
  if(!admin||!$('sidebar'))return
- if(location.hash==='#avisos')$('avisos')?.scrollIntoView({block:'start'})
+ if(location.hash==='#avisos'&&owner){switchDash('store-settings');$('avisos')?.scrollIntoView({block:'start'})}
  if(location.hash==='#chat'&&role!=='cashier')switchDash('chat')
  if(location.hash==='#web-orders'&&role==='owner')switchDash('web-orders')
 })

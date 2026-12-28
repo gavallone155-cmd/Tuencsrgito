@@ -30,7 +30,7 @@ async function commerceRoute(request,env,url,staff,ctx){
  }
  if(request.method==='GET'&&path==='review'){
   if(!staff.owner)return fail('Solo administración puede revisar pagos.',403)
-  return json((await db.prepare('SELECT id,created,email,name,method,status,total_cents,items,proof IS NOT NULL AS has_proof FROM shop_orders ORDER BY created DESC LIMIT 200').all()).results)
+  return json((await db.prepare('SELECT id,created,email,name,method,CASE WHEN EXISTS (SELECT 1 FROM sale_changes c WHERE c.sale_id=shop_orders.id AND c.action=\'void\') THEN \'cancelled\' ELSE status END AS status,total_cents,items,proof IS NOT NULL AS has_proof,EXISTS (SELECT 1 FROM receipts r WHERE r.sale_id=shop_orders.id) AS has_sale FROM shop_orders ORDER BY created DESC LIMIT 200').all()).results)
  }
  if(request.method==='GET'&&path==='proof'){
   if(!staff.owner)return fail('Acceso restringido.',403)
@@ -41,7 +41,7 @@ async function commerceRoute(request,env,url,staff,ctx){
  const token=request.headers.get('cookie')?.match(/(?:^|;\s*)__Host-encarguito-shop=([a-f0-9]{64})(?:;|$)/)?.[1]
  const customer=token?await db.prepare('SELECT c.email,c.first_name,c.last_name FROM shop_sessions s JOIN shop_customers c ON c.email=s.email WHERE s.token_hash=? AND s.expires>?').bind(await sha(token),Date.now()).first()??null:null
  if(request.method==='GET'&&path==='account'){
-  const orders=customer?(await db.prepare('SELECT id,created,method,status,total_cents,items FROM shop_orders WHERE customer_account=? ORDER BY created DESC LIMIT 50').bind(customer.email).all()).results:[]
+  const orders=customer?(await db.prepare('SELECT id,created,method,CASE WHEN EXISTS (SELECT 1 FROM sale_changes c WHERE c.sale_id=shop_orders.id AND c.action=\'void\') THEN \'cancelled\' ELSE status END AS status,total_cents,items FROM shop_orders WHERE customer_account=? ORDER BY created DESC LIMIT 50').bind(customer.email).all()).results:[]
   return json({customer,orders})
  }
  if(request.method!=='POST'||request.headers.get('origin')!==url.origin||request.headers.get('content-type')!=='application/json')return fail('Acceso restringido.',403)
@@ -92,6 +92,7 @@ async function commerceRoute(request,env,url,staff,ctx){
  if(path==='review'){
   if(!staff.owner)return fail('Solo administración puede revisar pagos.',403)
   if(!['confirmed','rejected'].includes(a.status))return fail()
+  if(a.status==='confirmed')return confirmWebSale(db,a,staff.email)
   const result=await db.prepare('UPDATE shop_orders SET status=?,reviewed_by=?,reviewed_at=? WHERE id=? AND status=\'pending\'').bind(a.status,staff.email,new Date().toISOString(),String(a.id||'')).run()
   return result.meta.changes?json({ok:true}):fail('El pedido ya fue revisado o no existe.',409)
  }

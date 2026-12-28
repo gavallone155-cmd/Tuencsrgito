@@ -69,18 +69,59 @@ async function shopCheckout(){
  }
 }
 
+let webOrders=[]
 function shopOrdersHTML(orders,review){
- const labels={pending:'Pendiente de revisión',confirmed:'Confirmado',rejected:'Rechazado'}
- return orders.length?orders.map(order=>'<article class="web-order"><div class="row between"><b>'+esc(order.id.slice(0,8).toUpperCase())+' · '+usd(order.total_cents/100)+'</b><span>'+esc(labels[order.status])+'</span></div><small>'+esc(fmtDate(order.created))+' · '+(order.method==='zelle'?'Zelle':'Pago en tienda')+'</small>'+(review?'<p>'+esc(order.name)+' · '+esc(order.email)+'</p>':'')+'<ul>'+JSON.parse(order.items).map(line=>'<li>'+line.q+' × '+esc(line.name)+'</li>').join('')+'</ul>'+(review&&order.has_proof?'<a href="/api/shop/proof?id='+encodeURIComponent(order.id)+'" target="_blank" rel="noopener">Ver captura privada</a>':'')+(review&&order.status==='pending'?'<div class="row">'+button('web-confirm',order.id,order.method==='zelle'?'Confirmar pago':'Confirmar pedido','dashcta')+button('web-reject',order.id,'Rechazar','dashghost')+'</div>':'')+'</article>').join(''):'<p>Aún no hay pedidos.</p>'
+ const labels={pending:'Pendiente de revisión',confirmed:'Confirmado',rejected:'Rechazado',cancelled:'Anulado'}
+ return orders.length?orders.map(order=>'<article class="web-order"><div class="row between"><b>'+esc(order.id.slice(0,8).toUpperCase())+' · '+usd(order.total_cents/100)+'</b><span>'+esc(labels[order.status])+'</span></div><small>'+esc(fmtDate(order.created))+' · '+(order.method==='zelle'?'Zelle':'Pago en tienda')+'</small>'+(review?'<p>'+esc(order.name)+' · '+esc(order.email)+'</p>':'')+'<ul>'+JSON.parse(order.items).map(line=>'<li>'+line.q+' × '+esc(line.name)+'</li>').join('')+'</ul>'+(review&&order.has_proof?'<a href="/api/shop/proof?id='+encodeURIComponent(order.id)+'" target="_blank" rel="noopener">Ver captura privada</a>':'')+(review&&order.status==='pending'?'<div class="row">'+button('web-confirm',order.id,order.method==='zelle'?'Confirmar pago':'Registrar cobro','dashcta')+button('web-reject',order.id,'Rechazar','dashghost')+'</div>':'')+(review&&order.has_sale?'<div class="row">'+button('receipt',order.id,'Ver comprobante','dashghost')+'</div>':'')+'</article>').join(''):'<p>Aún no hay pedidos.</p>'
 }
 async function onlineOrders(){
  $('dashcontent').innerHTML='<section class="dsection">Cargando pedidos…</section>'
  try{
   const rows=await api('shop/review')
   if(section!=='web-orders')return
+  webOrders=rows
   $('dashcontent').innerHTML='<section class="dsection"><div class="row">'+button('dashnav','store-settings','Configurar Zelle','dashghost')+'</div>'+shopOrdersHTML(rows,true)+'</section>'
  }
  catch(err){if(section==='web-orders')$('dashcontent').textContent=err.message}
+}
+
+function confirmOnlineOrder(id){
+ const order=webOrders.find(order=>order.id===id)
+ if(!order||order.status!=='pending')return
+ const zelle=order.method==='zelle'
+ const methods=['Efectivo USD','Efectivo Bs','Pago móvil','Zelle','Transferencia','Punto de venta']
+ const select='<label>Método de pago<select name="paymentMethod" required><option value="">Selecciona cómo cobraste</option>'+methods.map(method=>'<option>'+esc(method)+'</option>').join('')+'</select></label>'
+ modal('Confirmar cobro','<form id="webPayment" class="stack"><p>Total <b>'+usd(order.total_cents/100)+'</b></p><p>'+(zelle?'Confirma después de comprobar el abono por Zelle.':'Registra el cobro cuando hayas recibido el pago en tienda.')+'</p>'+(zelle?'':select)+'<div id="webPayRate" hidden><label>Tasa Bs. por USD usada en el cobro<input name="rate" type="number" min="0.000001" step="any" inputmode="decimal" disabled></label><small id="webRateStatus" aria-live="polite"></small></div><label>Referencia de pago (opcional)<input name="reference" maxlength="100"></label><button class="dashcta">Registrar venta y emitir comprobante</button></form>')
+ const form=$('webPayment'),rate=form.elements.rate,method=form.elements.paymentMethod
+ let rateRequest=0
+ if(method)method.onchange=async()=>{
+  const bolivars=['Efectivo Bs','Pago móvil','Punto de venta'].includes(method.value)
+  const request=++rateRequest
+  $('webPayRate').hidden=!bolivars
+  rate.disabled=!bolivars
+  rate.required=bolivars
+  if(!bolivars||rate.value)return
+  const status=$('webRateStatus')
+  status.textContent='Consultando tasa BCV…'
+  try{
+   const quote=await api('bcv')
+   if(request!==rateRequest||!form.isConnected)return
+   if(!rate.value){rate.value=quote.rate;status.textContent='Tasa BCV del '+quote.date+'. Puedes ajustar la tasa al cobro recibido.'}
+   else status.textContent=''
+  }catch{
+   if(request===rateRequest&&form.isConnected)status.textContent='Escribe la tasa usada para el cobro.'
+  }
+ }
+ form.onsubmit=async event=>{
+  event.preventDefault()
+  const submit=event.submitter
+  submit.disabled=true
+  try{
+   const result=await api('shop/review',{id,status:'confirmed',...Object.fromEntries(new FormData(form))})
+   await load()
+   await showReceipt(result.saleId)
+  }catch(err){if($('error'))$('error').textContent=err.message;submit.disabled=false}
+ }
 }
 
 function stopScan(){

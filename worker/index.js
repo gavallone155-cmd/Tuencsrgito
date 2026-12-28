@@ -28,7 +28,8 @@ async function storefront(db){
  const items=[...(await inventory(db)).values()].filter(x=>x.stock!==0).slice(0,8)
  const cards=items.map(x=>{
   const name=encodeText(x.n),src=encodeText(x.img)
-  return '<article class="tile"><div class="picture"><img fetchpriority="high" src="'+src+'" alt="'+name+'"></div><div class="info"><div class="item"><b>'+name+'</b>'+retailPrice(x.promo??x.p)+'</div></div></article>'
+  const fullSize=/^\/foto\/[a-zA-Z0-9_.-]+$/.test(x.img)?' srcset="'+src+' 1x, '+src+'?calidad=original 2x"':''
+  return '<article class="tile"><div class="picture"><img fetchpriority="high" src="'+src+'"'+fullSize+' alt="'+name+'"></div><div class="info"><div class="item"><b>'+name+'</b>'+retailPrice(x.promo??x.p)+'</div></div></article>'
  }).join('')
  return page.replace('<!--first-products-->',()=>cards).replace('<!--seo-home-meta-->',seoHomeMeta)
 }
@@ -55,7 +56,7 @@ async function generateReport(question,room,db,rows,now){
  const privateRoom=room==='owners'
  if(/cuentas? por cobrar|saldo (pendiente|por cobrar)|credito|abonos?/.test(q)){
   if(!privateRoom)return 'Los saldos financieros y abonos están disponibles en el grupo privado de Administración.'
-  const x=(await rows("SELECT coalesce(sum(round(s.total*100)-(SELECT coalesce(sum(amount),0) FROM account_payments WHERE kind='sale' AND target=s.id)),0) AS balance FROM sales s WHERE method='Crédito'"))[0]
+  const x=(await rows("SELECT coalesce(sum(round(s.total*100)-(SELECT coalesce(sum(amount),0) FROM account_payments WHERE kind='sale' AND target=s.id)),0) AS balance FROM active_sales s WHERE method='Crédito'"))[0]
   const y=(await rows("SELECT coalesce(sum(e.total_cents-(SELECT coalesce(sum(amount),0) FROM account_payments WHERE kind='encargo' AND target=e.id)),0) AS balance FROM encargos e WHERE status<>'cancelled'"))[0]
   return 'Cuentas por cobrar actuales\n• Ventas a crédito: '+reportMoney(x.balance/100)+'\n• Pedidos por encargo: '+reportMoney(y.balance/100)+'\n• Saldo total: '+reportMoney((x.balance+y.balance)/100)
  }
@@ -81,13 +82,13 @@ async function generateReport(question,room,db,rows,now){
  if(start>end)return 'La fecha inicial debe ser anterior a la fecha final.'
  const period="substr(datetime(created,'-4 hours'),1,10) BETWEEN ? AND ?"
  if(best){
-  const top=await rows("SELECT json_extract(j.value,'$.n') AS name,sum(CAST(json_extract(j.value,'$.q') AS INTEGER)) AS qty FROM sales,json_each(sales.items) j WHERE "+period+" GROUP BY 1 ORDER BY qty DESC,name LIMIT 5",start,end)
+  const top=await rows("SELECT json_extract(j.value,'$.n') AS name,sum(CAST(json_extract(j.value,'$.q') AS INTEGER)) AS qty FROM active_sales s,json_each(s.items) j WHERE "+period+" GROUP BY 1 ORDER BY qty DESC,name LIMIT 5",start,end)
   return 'Productos más vendidos · '+label+'\n'+(top.length?top.map((x,i)=>(i+1)+'. '+x.name+' — '+x.qty+' unidades').join('\n'):'No se han registrado ventas en este período.')
  }
  if(finance&&privateRoom){
-  const a=(await rows('SELECT count(*) AS qty,coalesce(sum(total),0) AS total,count(margin) AS known,coalesce(sum(margin),0) AS margin FROM sales WHERE '+period,start,end))[0]
+  const a=(await rows('SELECT count(*) AS qty,coalesce(sum(total),0) AS total,count(margin) AS known,coalesce(sum(margin),0) AS margin FROM active_sales WHERE '+period,start,end))[0]
   const e=(await rows('SELECT coalesce(sum(amount),0) AS expenses,count(*) AS qty FROM expenses WHERE day BETWEEN ? AND ?',start,end))[0]
-  const methods=await rows('SELECT method,sum(total) AS amount,count(*) AS qty FROM sales WHERE '+period+' GROUP BY method ORDER BY amount DESC',start,end)
+  const methods=await rows('SELECT method,sum(total) AS amount,count(*) AS qty FROM active_sales WHERE '+period+' GROUP BY method ORDER BY amount DESC',start,end)
   const full=a.qty===a.known
   return ['Reporte financiero · '+label,'• Ventas registradas (contado y crédito): '+reportMoney(a.total)+' ('+a.qty+' operaciones)','• Costo de mercancía: '+(full?reportMoney(a.total-a.margin):'Pendiente'),'• Ganancia bruta: '+(full?reportMoney(a.margin):'Pendiente'),'• Gastos registrados: '+reportMoney(e.expenses),'• Ganancia neta: '+(full?reportMoney(a.margin-e.expenses):'Pendiente'),...(full?[]:['⚠ '+(a.qty-a.known)+' ventas sin costo registrado al vender. La ganancia parcial conocida es '+reportMoney(a.margin)+'.']),...(methods.length?['','Formas de venta (crédito no equivale a cobro):',...methods.map(x=>'• '+x.method+': '+reportMoney(x.amount)+' ('+x.qty+')')]:[]),'','Cifras del punto de venta y gastos registrados, en USD. No incluye operaciones fuera del sistema.'].join('\n')
  }
@@ -97,6 +98,10 @@ const storeHandler={async fetch(request,env,ctx){
  const url=new URL(request.url), path=url.pathname, db=env.DB
  if(['GET','HEAD'].includes(request.method)){
   if(path==='/scanner.js')return env.ASSETS.fetch(new Request(url,{method:request.method}))
+  if(/^\/foto-producto\/[a-f0-9-]{36}$/.test(path)){
+   const row=await db.prepare('SELECT jpeg_base64 FROM product_photos WHERE id=?').bind(path.slice('/foto-producto/'.length)).first()
+   return row?new Response(request.method==='HEAD'?null:Uint8Array.from(atob(row.jpeg_base64),char=>char.charCodeAt(0)),{headers:{'content-type':'image/jpeg','cache-control':'public,max-age=31536000,immutable','x-content-type-options':'nosniff'}}):fail('Foto no encontrada.',404)
+  }
   if(path==='/admin-sw.js')return new Response((await env.ASSETS.fetch(request)).body,{headers:{'content-type':'text/javascript; charset=utf-8','cache-control':'no-cache','service-worker-allowed':'/'}})
   if(/^\/media\/(solo4|runfalcon)\.mp4$/.test(path))return env.ASSETS.fetch(request)
   if(path==='/manifest.webmanifest')return new Response(JSON.stringify({id:url.searchParams.has('admin')?'/admin':'/',name:url.searchParams.has('admin')?'Tu Encarguito Admin':'Tu Encarguito',short_name:url.searchParams.has('admin')?'Encarguito Admin':'Tu Encarguito',description:'Tu Encarguito USA · Valera',lang:'es-VE',start_url:url.searchParams.has('admin')?'/admin':'/',scope:'/',display:'standalone',background_color:'#f3f5f8',theme_color:'#f3f5f8',icons:[192,512].map(n=>({src:'/app-icon-'+n+'.png?v=2',sizes:n+'x'+n,type:'image/png',purpose:'any'}))}),{headers:{'content-type':'application/manifest+json;charset=utf-8','cache-control':'public,max-age=300'}})
@@ -135,7 +140,7 @@ const storeHandler={async fetch(request,env,ctx){
    return json(owner?data:data.map(({cost_cents,...safe})=>safe))
   }
   if(path==='/api/accounts'&&support){
-   const sales=await rows("SELECT s.id,s.created,s.credit_due AS due,s.customer_json AS customer,round(s.total*100) AS total_cents,'sale' AS kind,coalesce((SELECT sum(amount) FROM account_payments p WHERE p.kind='sale' AND p.target=s.id),0) AS paid FROM sales s WHERE s.method='Crédito' ORDER BY s.credit_due")
+   const sales=await rows("SELECT s.id,s.created,s.credit_due AS due,s.customer_json AS customer,round(s.total*100) AS total_cents,'sale' AS kind,coalesce((SELECT sum(amount) FROM account_payments p WHERE p.kind='sale' AND p.target=s.id),0) AS paid FROM active_sales s WHERE s.method='Crédito' ORDER BY s.credit_due")
    const orders=await rows("SELECT e.id,e.created,e.expected AS due,e.customer,e.phone,e.total_cents,'encargo' AS kind,coalesce((SELECT sum(amount) FROM account_payments p WHERE p.kind='encargo' AND p.target=e.id),0) AS paid FROM encargos e WHERE e.status<>'cancelled' ORDER BY e.expected")
    return json([...sales.map(x=>({...x,customer:JSON.parse(x.customer||'{}')})),...orders.map(x=>({...x,customer:{name:x.customer,phone:x.phone}}))])
   }
@@ -160,13 +165,13 @@ const storeHandler={async fetch(request,env,ctx){
    if(day){if(!/^\d{4}-\d{2}-\d{2}$/.test(day))return fail('Fecha inválida.');conditions.push("substr(datetime(s.created,'-4 hours'),1,10)=?");params.push(day)}
    if(q){conditions.push("(instr(lower(s.id),lower(?))>0 OR instr(lower(coalesce(s.customer_json,'')),lower(?))>0 OR instr('TE-'||printf('%06d',r.number),upper(?))>0)");params.push(q,q,q)}
    const where=conditions.length?'WHERE '+conditions.join(' AND '):''
-   return json(await rows('SELECT s.id,s.created,s.total,s.method,s.customer_json,r.number FROM sales s LEFT JOIN receipts r ON r.sale_id=s.id '+where+' ORDER BY s.created DESC LIMIT 100',...params))
+   return json(await rows('SELECT s.id,s.created,s.total,s.method,s.customer_json,r.number,EXISTS(SELECT 1 FROM sale_changes c WHERE c.sale_id=s.id AND c.action=\'void\') AS voided FROM sales s LEFT JOIN receipts r ON r.sale_id=s.id '+where+' ORDER BY s.created DESC LIMIT 100',...params))
   }
   if(path==='/api/cash-summary'&&admin){
    const day=url.searchParams.get('day')||new Date(now-14400000).toISOString().slice(0,10)
    if(!/^\d{4}-\d{2}-\d{2}$/.test(day))return fail('Fecha inválida.')
    const filter="substr(datetime(created,'-4 hours'),1,10)=?"+(role==='cashier'?' AND seller=?':'')
-   const sales=await rows("SELECT method,count(*) AS qty,sum(total) AS amount FROM sales WHERE method<>'Crédito' AND "+filter+" GROUP BY method",day,...(role==='cashier'?[email]:[]))
+   const sales=await rows("SELECT method,count(*) AS qty,sum(total) AS amount FROM active_sales WHERE method<>'Crédito' AND "+filter+" GROUP BY method",day,...(role==='cashier'?[email]:[]))
    const payments=await rows("SELECT method,count(*) AS qty,sum(amount)/100.0 AS amount FROM account_payments WHERE "+filter+" GROUP BY method",day,...(role==='cashier'?[email]:[]))
    const combined=new Map()
    for(const m of [...sales,...payments]){const old=combined.get(m.method)||{method:m.method,qty:0,amount:0};old.qty+=m.qty;old.amount+=m.amount;combined.set(m.method,old)}
@@ -177,7 +182,8 @@ const storeHandler={async fetch(request,env,ctx){
    const row=await db.prepare('SELECT s.id,s.created,s.items,s.total,s.method,s.customer_json,s.payment_json,s.subtotal,s.discount,s.credit_due,r.number,s.seller FROM sales s LEFT JOIN receipts r ON r.sale_id=s.id WHERE s.id=?').bind(id).first()
    if(!row||role==='cashier'&&row.seller!==email)return fail('Comprobante no disponible.',404)
    const paid=row.method==='Crédito'?(await db.prepare("SELECT coalesce(sum(amount),0) AS paid FROM account_payments WHERE kind='sale' AND target=?").bind(id).first()).paid:null
-   return json({...row,credit_paid:paid,customer:row.customer_json?JSON.parse(row.customer_json):null,payment:row.payment_json?JSON.parse(row.payment_json):null,customer_json:undefined,payment_json:undefined,seller:undefined})
+   const audit=await rows('SELECT action,changed_at,reason FROM sale_changes WHERE sale_id=? ORDER BY changed_at DESC',id)
+   return json({...row,voided:audit.some(x=>x.action==='void'),revision:audit.length,changes:owner?audit:undefined,credit_paid:paid,customer:row.customer_json?JSON.parse(row.customer_json):null,payment:row.payment_json?JSON.parse(row.payment_json):null,customer_json:undefined,payment_json:undefined,seller:undefined})
   }
   if(path==='/api/chat'){
    if(!hasKey)return fail('Inicia el chat.',403)
@@ -190,16 +196,16 @@ const storeHandler={async fetch(request,env,ctx){
   if(path==='/api/finance'&&owner){
    const month=url.searchParams.get('month')||''
    if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))return fail()
-   const data=await rows("SELECT substr(datetime(created,'-4 hours'),1,10) AS day,count(*) AS qty,sum(total) AS amount,sum(margin) AS profit,count(margin) AS known FROM sales WHERE strftime('%Y-%m',created,'-4 hours')=? GROUP BY day ORDER BY day",month)
-   const methods=await rows("SELECT method,count(*) AS qty,sum(total) AS amount FROM sales WHERE strftime('%Y-%m',created,'-4 hours')=? GROUP BY method ORDER BY amount DESC",month)
+   const data=await rows("SELECT substr(datetime(created,'-4 hours'),1,10) AS day,count(*) AS qty,sum(total) AS amount,sum(margin) AS profit,count(margin) AS known FROM active_sales WHERE strftime('%Y-%m',created,'-4 hours')=? GROUP BY day ORDER BY day",month)
+   const methods=await rows("SELECT method,count(*) AS qty,sum(total) AS amount FROM active_sales WHERE strftime('%Y-%m',created,'-4 hours')=? GROUP BY method ORDER BY amount DESC",month)
    const expenses=await rows("SELECT * FROM expenses WHERE substr(day,1,7)=? ORDER BY day DESC,id",month)
-   const sales=await rows("SELECT id,created,total,method,seller,margin,items FROM sales WHERE strftime('%Y-%m',created,'-4 hours')=? ORDER BY created DESC LIMIT 100",month)
+   const sales=await rows("SELECT id,created,total,method,seller,margin,items FROM active_sales WHERE strftime('%Y-%m',created,'-4 hours')=? ORDER BY created DESC LIMIT 100",month)
    return json({days:data,methods,expenses,sales})
   }
   if(path==='/api/report'&&owner){
    const period=url.searchParams.get('month')||''
    if(!/^\d{4}-\d{2}$/.test(period))return fail()
-   return json(await rows("SELECT substr(datetime(created,'-4 hours'),1,10) AS day, count(*) AS qty, sum(total) AS amount, sum(margin) AS profit, count(margin) AS known FROM sales WHERE strftime('%Y-%m',created,'-4 hours')=? GROUP BY day ORDER BY day DESC",period))
+   return json(await rows("SELECT substr(datetime(created,'-4 hours'),1,10) AS day, count(*) AS qty, sum(total) AS amount, sum(margin) AS profit, count(margin) AS known FROM active_sales WHERE strftime('%Y-%m',created,'-4 hours')=? GROUP BY day ORDER BY day DESC",period))
   }
   if(path.startsWith('/foto/')){
    const key=path.slice(6)
@@ -217,10 +223,11 @@ const storeHandler={async fetch(request,env,ctx){
    const items=[...(await inventory(db)).values()]
    return json({admin,role:role||'',items:owner?items:items.map(({cost,rev,stock,barcode,...x})=>admin?{...x,rev,stock,barcode}:{...x,stock:stock===null?null:Math.min(stock,1)})})
   }
-  if(path==='/api/sales'&&owner)return json((await db.prepare('SELECT * FROM sales ORDER BY created DESC LIMIT 100').all()).results)
+  if(path==='/api/sales'&&owner)return json((await db.prepare('SELECT * FROM active_sales ORDER BY created DESC LIMIT 100').all()).results)
   return fail('No encontrado',404)
  }
  if(request.method!=='POST'||request.headers.get('origin')!==url.origin||request.headers.get('content-type')!=='application/json')return fail('Acceso restringido',403)
+ if(path==='/api/product'&&Number(request.headers.get('content-length'))>655000)return fail('La foto ocupa demasiado. Elige una imagen más pequeña.',413)
  const a=await request.json().catch(()=>null)
  if(!a)return fail()
  if(path==='/api/chat'||path==='/api/reply'){
@@ -245,6 +252,7 @@ const storeHandler={async fetch(request,env,ctx){
   return chatLog(t.id)
  }
  if(!admin)return fail('Acceso restringido',403)
+ if(path==='/api/sale-correction')return owner?correctSale(db,a,email):fail('Acceso restringido',403)
  if(path==='/api/customer'&&support){
   const names=['name','document','phone','address']
   if(names.some(k=>typeof a[k]!=='string'||a[k].length>(k==='address'?250:120))||!a.name.trim()||!(a.document.trim()||a.phone.trim()))return fail('Indica nombre y cédula o teléfono.')
@@ -281,7 +289,7 @@ const storeHandler={async fetch(request,env,ctx){
   const exists=await db.prepare('SELECT id,target,kind FROM account_payments WHERE id=?').bind(a.key).first()
   if(exists)return exists.target===a.id&&exists.kind===a.kind?json({ok:true}):fail('Abono no válido.')
   const cents=Math.round(a.amount*100)
-  const source=a.kind==='sale'?"SELECT round(total*100) AS total FROM sales WHERE id=? AND method='Crédito'":"SELECT total_cents AS total FROM encargos WHERE id=? AND status<>'cancelled'"
+  const source=a.kind==='sale'?"SELECT round(total*100) AS total FROM active_sales WHERE id=? AND method='Crédito'":"SELECT total_cents AS total FROM encargos WHERE id=? AND status<>'cancelled'"
   const result=await db.prepare("INSERT INTO account_payments (id,kind,target,amount,method,reference,created,seller) SELECT ?,?,?,?,?,?,?,? WHERE ? <= ((SELECT total FROM ("+source+")) - (SELECT coalesce(sum(amount),0) FROM account_payments WHERE kind=? AND target=?))").bind(a.key,a.kind,a.id,cents,a.method,a.reference.trim(),new Date(now).toISOString(),email,cents,a.id,a.kind,a.id).run()
   if(!result.meta.changes)return fail('El abono excede el saldo o la cuenta no está disponible.')
   return json({ok:true})
@@ -331,13 +339,23 @@ const storeHandler={async fetch(request,env,ctx){
   const old=items.get(a.id)
   if((a.id&&!old)||(old&&old.rev!==a.rev))return fail('El catálogo cambió. Actualiza la página.',409)
   if(typeof a.n!=='string'||!a.n.trim()||a.n.length>120||!categories.includes(a.c)||!validPrice(a.p)||!(a.promo===null||validPrice(a.promo)&&a.promo<a.p)||!(a.stock===null||Number.isInteger(a.stock)&&a.stock>=0&&a.stock<=100000))return fail()
-  if(typeof a.img!=='string'||a.img.length>1500||!(old&&a.img===old.img||/^https:\/\/[^\s]+$/i.test(a.img)&&URL.canParse(a.img)))return fail('Usa un enlace HTTPS de la foto.')
+  const photo=a.photo?decodeProductPhoto(a.photo):null
+  if(a.photo&&!photo)return fail('No se pudo leer la foto o supera el tamaño permitido.')
+  const photoId=photo?crypto.randomUUID():null
+  const image=photoId?'/foto-producto/'+photoId:String(a.img||'').trim()
+  if(!photo&&(image.length>1500||!(old&&image===old.img||/^https:\/\/[^\s]+$/i.test(image)&&URL.canParse(image))))return fail('Toma o elige una foto, o agrega un enlace HTTPS.')
   const id=old?.id||crypto.randomUUID()
   const barcode=a.barcode===undefined?old?.barcode||null:barcodeKey(a.barcode)||null
   if(barcode&&!/^[a-z0-9._-]{3,64}$/i.test(barcode))return fail('Revisa el código de barras.')
   if(barcode&&[...items.values()].some(item=>item.id!==id&&barcodeKey(item.barcode)===barcode))return fail('Ese código ya está asignado.',409)
-  const result=await db.prepare('INSERT INTO products (id,n,c,p,img,stock,promo,rev,cost,barcode) VALUES(?,?,?,?,?,?,?,1,?,?) ON CONFLICT(id) DO UPDATE SET barcode=excluded.barcode,cost=excluded.cost,n=excluded.n,c=excluded.c,p=excluded.p,img=excluded.img,stock=excluded.stock,promo=excluded.promo,rev=products.rev+1 WHERE products.rev=?').bind(id,a.n.trim(),a.c,a.p,a.img,a.stock,a.promo,a.cost??null,barcode,old?.rev||0).run()
-  return result.meta.changes?json({id}):fail('Actualiza el catálogo.',409)
+  const saveProduct=db.prepare('INSERT INTO products (id,n,c,p,img,stock,promo,rev,cost,barcode) VALUES(?,?,?,?,?,?,?,1,?,?) ON CONFLICT(id) DO UPDATE SET barcode=excluded.barcode,cost=excluded.cost,n=excluded.n,c=excluded.c,p=excluded.p,img=excluded.img,stock=excluded.stock,promo=excluded.promo,rev=products.rev+1 WHERE products.rev=?').bind(id,a.n.trim(),a.c,a.p,image,a.stock,a.promo,a.cost??null,barcode,old?.rev||0)
+  if(!photo){
+   const result=await saveProduct.run()
+   return result.meta.changes?json({id}):fail('Actualiza el catálogo.',409)
+  }
+  await db.batch([saveProduct,db.prepare('INSERT INTO product_photos SELECT ?,? WHERE EXISTS(SELECT 1 FROM products WHERE id=? AND img=?)').bind(photoId,photo,id,image)])
+  const saved=await db.prepare('SELECT 1 AS ok FROM product_photos WHERE id=?').bind(photoId).first()
+  return saved?json({id}):fail('Actualiza el catálogo.',409)
  }
  if(path==='/api/sale'){
   if(!/^[0-9a-f-]{36}$/.test(a.id)||!([...paymentMethods,'Crédito']).includes(a.method)||!Array.isArray(a.lines)||!a.lines.length||a.lines.length>35)return fail()
@@ -366,7 +384,7 @@ const storeHandler={async fetch(request,env,ctx){
    const price=x.promo??x.p
    if(x.cost==null)known=false;else margin+=(Math.round(price*100)-Math.round(x.cost*100))*q
    total+=Math.round(price*100)*q
-   lines.push({id:x.id,n:x.n,q,price})
+   lines.push({id:x.id,n:x.n,q,price,stockDebited:x.stock!==null})
    if(x.stock!==null)batch.push(db.prepare('UPDATE products SET stock=CASE WHEN rev=? THEN stock-? ELSE -1 END,rev=rev+1 WHERE id=?').bind(x.rev,q,x.id))
   }
   const subtotal=total,discountCents=Math.round(total*discount/100)
@@ -419,7 +437,7 @@ export default {async fetch(request,env,ctx){
   url.hostname=SEO_HOST;url.protocol='https:';url.port=''
   return new Response(null,{status:308,headers:{Location:url.href,'cache-control':'public,max-age=3600'}})
  }
- const publicPage=path==='/'||path==='/catalogo'||path==='/robots.txt'||path==='/sitemap.xml'||path.startsWith('/foto/')||path.startsWith('/producto/')
+ const publicPage=path==='/'||path==='/catalogo'||path==='/robots.txt'||path==='/sitemap.xml'||path.startsWith('/foto/')||path.startsWith('/foto-producto/')||path.startsWith('/producto/')
  const shareImage=path==='/app-icon-512.png'
  const routed=request.method==='HEAD'&&publicPage?new Request(request.url,{method:'GET',headers:request.headers}):request
  const response=await storeHandler.fetch(routed,env,ctx)

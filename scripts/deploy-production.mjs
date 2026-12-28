@@ -51,7 +51,7 @@ if (!schema.every(statement => statement.success)) {
 await request(`/d1/database/${database.id}/query`, {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ sql: [await readFile('drizzle/0009_access_recovery.sql', 'utf8'), await readFile('drizzle/0010_customer_chat_push.sql', 'utf8')].join('\n') }),
+  body: JSON.stringify({ sql: [await readFile('drizzle/0009_access_recovery.sql', 'utf8'), await readFile('drizzle/0010_customer_chat_push.sql', 'utf8'), await readFile('drizzle/0011_inventory_tools.sql', 'utf8')].join('\n') }),
 });
 
 const manifest = {};
