@@ -219,6 +219,7 @@ const storeHandler={async fetch(request,env,ctx){
  const seo=await seoRoute(request,env,url);if(seo)return seo
  const handled=await authRoutes(request,env,url);if(handled)return handled
  const email=await getIdentity(request,env)
+ const saleForDisplay=sale=>sale.seller&&normalizedEmail(sale.seller)===normalizedEmail(env.STORE_OWNER)?{...sale,seller:'Propietario'}:sale
  const owners=[env.STORE_OWNER,env.STORE_ADMIN].filter(Boolean).map(x=>x.trim().toLowerCase())
  const owner=!!email&&owners.includes(email)
  const role=owner?'owner':email&&!path.startsWith('/foto/')?(await db.prepare('SELECT role FROM staff WHERE email=?').bind(email).first())?.role||'':''
@@ -310,7 +311,7 @@ const storeHandler={async fetch(request,env,ctx){
    const expenses=await rows("SELECT * FROM expenses WHERE substr(day,1,7)=? ORDER BY day DESC,id",month)
    const sales=await rows("SELECT id,created,total,method,seller,margin,items FROM active_sales WHERE strftime('%Y-%m',created,'-4 hours')=? ORDER BY created DESC LIMIT 100",month)
    const payroll=await rows("SELECT id,employee,kind,day,period,amount,method,reference,voided_at,void_reason FROM employee_payments WHERE substr(day,1,7)=? ORDER BY day DESC,created_at DESC",month)
-   return json({days:data,methods,expenses,sales,payroll})
+   return json({days:data,methods,expenses,sales:sales.map(saleForDisplay),payroll})
   }
   if(path==='/api/report'&&owner){
    const period=url.searchParams.get('month')||''
@@ -336,7 +337,7 @@ const storeHandler={async fetch(request,env,ctx){
    return json({version,admin,role:role||'',items:owner?items:items.map(({cost,rev,stock,barcode,...x})=>admin?{...x,rev,stock,barcode}:{...x,stock:stock===null?null:Math.min(stock,1)})})
   }
   if(path==='/api/campaign'&&owner)return json(await getCampaign(db))
-  if(path==='/api/sales'&&owner)return json((await db.prepare('SELECT * FROM active_sales ORDER BY created DESC LIMIT 100').all()).results)
+  if(path==='/api/sales'&&owner)return json((await db.prepare('SELECT * FROM active_sales ORDER BY created DESC LIMIT 100').all()).results.map(saleForDisplay))
   return fail('No encontrado',404)
  }
  if(request.method!=='POST'||request.headers.get('origin')!==url.origin||request.headers.get('content-type')!=='application/json')return fail('Acceso restringido',403)

@@ -39,7 +39,8 @@ async function storeOperations(request,env,url,staff,ctx){
   if(path==='tasks'&&teamRoles.includes(role)){
    const tasks=(await db.prepare('SELECT * FROM staff_tasks WHERE (?=1 OR assignee=?) ORDER BY complete,id DESC LIMIT 250').bind(owner?1:0,email).all()).results
    const team=owner?[...new Set([...ownEmails(env),...(await db.prepare('SELECT email FROM staff').all()).results.map(x=>x.email)])]:[]
-   return json({tasks,team,viewer:email})
+   const display=person=>person&&normalizedEmail(person)===normalizedEmail(env.STORE_OWNER)?'Propietario':person
+   return json({tasks:tasks.map(t=>({...t,assignee:display(t.assignee)})),team:team.map(display),viewer:display(email)})
   }
   if(path==='offers'&&owner)return json(await db.prepare('SELECT count(*) AS count FROM customer_offer_devices').first())
   if(path==='promotions'&&owner)return json({promotions:(await db.prepare('SELECT * FROM shop_promotions ORDER BY code').all()).results})
@@ -76,7 +77,7 @@ async function storeOperations(request,env,url,staff,ctx){
  }
  if(!owner)return fail('Acceso restringido.',403)
  if(path==='tasks'){
-  const person=normalizedEmail(a.assignee)
+  const person=normalizedEmail(a.assignee==='Propietario'?env.STORE_OWNER:a.assignee)
   if(!operationsId(a.id)||!await permitted(person,env)||!operationsText(a.title,160)||!a.title.trim()||!operationsText(a.due,10)||a.due&&!validDay(a.due))return fail('Revisa la persona, la tarea y la fecha.')
   const r=await db.prepare('INSERT OR IGNORE INTO staff_tasks(id,assignee,title,due) VALUES(?,?,?,?)').bind(a.id,person,a.title.trim(),a.due).run()
   if(r.meta.changes)queueAdminPush(ctx,env,'task',person)
