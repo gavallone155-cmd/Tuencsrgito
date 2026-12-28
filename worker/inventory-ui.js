@@ -138,8 +138,8 @@ async function promotionForm(){
   '<strong>'+status+'</strong><label>Descuento (%)<input id="percentage" type="number" inputmode="numeric" required min="1" max="99" placeholder="Ej. 30" value="'+(active?current.percent:'')+'"></label>'+
   '<div class="campaignDates"><label>Desde<input type="date" required id="fromDate" value="'+(active?current.start:today)+'"></label><label>Hasta (inclusive)<input type="date" required id="toDate" min="'+today+'" value="'+(active?current.end:today)+'"></label></div>'+
   '<label>Aplicar a<select id="scope"><option value="some">Artículos seleccionados</option><option value="all">Toda la tienda</option></select></label>'+
-  '<section id="pick"><input type="search" id="look" aria-label="Buscar productos" placeholder="Producto, categoría o código"><div id="pickList"></div></section>'+
-  '<strong id="campaignCount" aria-live="polite"></strong><small>Horario de Venezuela. Se aplica sobre el precio normal y se conserva la oferta más baja. Solo puede haber una promoción programada a la vez.</small>'+
+  '<strong id="campaignCount" aria-live="polite"></strong><section id="pick"><input type="search" id="look" aria-label="Buscar productos" placeholder="Producto, categoría o código"><div id="pickPages"><button type="button" id="pickPrevious" class="dashghost">Anterior</button><span id="pickRange" aria-live="polite"></span><button type="button" id="pickNext" class="dashghost">Siguiente</button></div><div id="pickList"></div></section>'+
+  '<small>Horario de Venezuela. Se aplica sobre el precio normal y se conserva la oferta más baja. Solo puede haber una promoción programada a la vez.</small>'+
   '<button class="dashcta" id="campaignSubmit">'+(active?'Actualizar promoción':'Guardar promoción')+'</button>'+
   (active?'<button class="dashghost" type="button" id="endCampaign">Finalizar promoción</button>':'')+'</form>')
  $('scope').value=active&&current.all?'all':'some'
@@ -148,11 +148,21 @@ async function promotionForm(){
   $('pick').hidden=whole
   $('campaignCount').textContent=(whole?all.length:chosen.size)+' artículos · '+($('percentage').value||0)+'% de descuento'
  }
+ let page=0
+ const pageSize=6
  function list(){
   const q=norm($('look').value.trim())
-  $('pickList').innerHTML=all.filter(x=>norm([x.n,x.c,x.brand,x.barcode,codeOf(x)].join(' ')).includes(q)).map(x=>'<label><input type="checkbox" value="'+esc(x.id)+'" '+(chosen.has(x.id)?'checked':'')+'><span>'+esc(x.n)+'<small>'+esc(x.c)+' · '+usd(x.p)+' · '+codeOf(x)+'</small></span></label>').join('')||'Sin coincidencias'
+  const matches=all.filter(x=>norm([x.n,x.c,x.brand,x.barcode,codeOf(x)].join(' ')).includes(q))
+  const offset=page*pageSize
+  $('pickPages').hidden=matches.length<=pageSize
+  $('pickRange').textContent=(offset+1)+'–'+Math.min(offset+pageSize,matches.length)+' de '+matches.length
+  $('pickPrevious').disabled=!page
+  $('pickNext').disabled=offset+pageSize>=matches.length
+  $('pickList').innerHTML=matches.slice(offset,offset+pageSize).map(x=>'<label><input type="checkbox" value="'+esc(x.id)+'" '+(chosen.has(x.id)?'checked':'')+'><span>'+esc(x.n)+'<small>'+esc(x.c)+' · '+usd(x.p)+' · '+codeOf(x)+'</small></span></label>').join('')||'Sin coincidencias'
  }
- $('look').oninput=list
+ $('look').oninput=()=>{page=0;list()}
+ $('pickNext').onclick=()=>{page++;list()}
+ $('pickPrevious').onclick=()=>{page--;list()}
  $('look').onkeydown=e=>{if(e.key==='Enter')e.preventDefault()}
  $('pickList').onchange=e=>{const x=e.target;chosen[x.checked?'add':'delete'](x.value);count()}
  $('scope').onchange=$('percentage').oninput=count
