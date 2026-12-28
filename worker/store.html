@@ -516,6 +516,9 @@ dialog .line .thumb .fallback{font-size:10px;display:grid;place-items:center;lin
  .dash .admin-top img{display:none}
  .dash .inventory-item{padding:9px}
 }
+#hero[data-clip="hero?v=4"] video:not([hidden]){position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:70% center;mix-blend-mode:normal;z-index:0;pointer-events:none}
+#hero[data-clip="hero?v=4"] :is(.city,h1,a){position:relative;z-index:1}
+@media(max-width:680px){#hero[data-clip="hero?v=4"] video:not([hidden]){object-position:74% center;mask-image:linear-gradient(90deg,transparent 20%,black 58%)}}
 </style>
 <div class="bar"><span data-icon="pin"></span>Valera · Retira en el C.C. Lameda, local 10</div>
 <header class="wrap"><a class="logo" href="/"><i></i><div>Tu Encarguito</div></a>
@@ -1139,20 +1142,23 @@ function slide(i){
  }
  index=i
  const [tag,title,em,label,img,id,still]=slides[i],h=$('hero')
- clip.pause();clip.hidden=!id||!!still;h.dataset.clip=img
+ clip.pause();clip.hidden=!!still||(!id&&paused);h.dataset.clip=img
  const featured=$('heroProduct')
  featured.hidden=!still
  featured.innerHTML=still?productArtwork(map[id],"hero"):''
  h.classList.toggle('motion',!!id)
  h.style.backgroundImage=''
- if(id&&!still){
-  clip.poster=map[id].img;clip.src='/media/'+img+'.mp4'
+ if(!clip.hidden){
+  clip.poster=id?map[id].img:'/foto/hero?v=4'
+  clip.src=id?'/media/'+img+'.mp4':'/media/welcome.mp4'
+  clip.onerror=()=>{clip.hidden=true}
   if(!paused&&!document.hidden&&!dlg.open)clip.play().catch(()=>{})
  }
  h.querySelector('.city').textContent=tag;h.querySelector('h1').innerHTML=title+'<br><em>'+em+'</em>'
  const link=h.querySelector('a')
  if(!motionPreference.matches){
   for(const node of h.querySelectorAll('h1,.city,a,#heroProduct:not([hidden]),video:not([hidden])')){
+   if(!id)continue
    const media=node.matches('video,img,#heroProduct')
    node.animate([{opacity:.2,translate:media?'16px 0':'0 8px'},{opacity:1,translate:'0 0'}],{duration:520,easing:'cubic-bezier(.22,.7,.25,1)'})
   }
