@@ -19,6 +19,7 @@ sql.exec(fs.readFileSync('drizzle/0011_inventory_tools.sql','utf8'))
 sql.exec(fs.readFileSync('drizzle/0012_catalog_version.sql','utf8'))
 sql.exec(fs.readFileSync('drizzle/0013_employee_payments.sql','utf8'))
 sql.exec(fs.readFileSync('drizzle/0014_promotions_wallet_ops.sql','utf8'))
+sql.exec(fs.readFileSync('drizzle/0015_loyalty.sql','utf8'))
 const env={STORE_OWNER:'test@example.invalid',SETUP_TOKEN:'x'.repeat(40),AUTH_PEPPER:'y'.repeat(64),ASSETS:{fetch(req){let p=new URL(req.url).pathname;const f='dist/assets'+p;return fs.existsSync(f)?new Response(fs.readFileSync(f),{headers:{'content-type':'image/webp'}}):new Response(null,{status:404})}},DB:{prepare(s){
 const st=sql.prepare(s);let params=[]
 return {bind(...x){params=x;return this},all(){return {results:st.all(...params)}},first(){return st.get(...params)},run(){return {meta:st.run(...params)}}}
@@ -783,3 +784,52 @@ assert.equal((await visit('test','operations/offers')).count,0)
 await visit('cash','operations/offers',null,403)
 assert.ok((await visit(null,'operations/offers-key')).publicKey)
 console.log('OK: first delivery coupon, wallet confirmation and refunds, cashier first login, preserved owner access, task permissions, and offer audience')
+
+const rewardAccount=async()=> (await shop('account',{cookie:creditSession})).json()
+const rewardItem=async()=> (await catalog()).find(x=>x.n==='Fidelidad en caja')
+await call('/api/product',{...p,id:null,barcode:null,p:50,promo:null,stock:20,img:'https://example.com/test.webp',n:'Fidelidad en caja'})
+const rewardSale=async()=>{
+ const item=await rewardItem()
+ return {id:crypto.randomUUID(),loyaltyEmail:'ANA@example.invalid',method:'Efectivo USD',lines:[{id:item.id,q:1,rev:item.rev}]}
+}
+assert.equal((await rewardAccount()).points,0)
+const originalBalance=(await rewardAccount()).balance
+const halfReward=await rewardSale()
+await visit('cash','sale',{...halfReward,loyaltyEmail:'missing@example.invalid'},400)
+await visit('cash','sale',halfReward)
+await visit('cash','sale',halfReward)
+assert.equal((await rewardAccount()).points,50)
+assert.equal((await rewardAccount()).balance,originalBalance)
+const secondHalf={id:crypto.randomUUID(),method:'store',lines:[{id:halfReward.lines[0].id,q:1}],total:5000}
+sql.exec('DELETE FROM auth_attempts')
+await shop('order',{body:secondHalf,cookie:creditSession,status:201})
+assert.equal((await rewardAccount()).points,50)
+const rewardConfirm={id:secondHalf.id,status:'confirmed',paymentMethod:'Zelle'}
+await shop('review',{cookie:testSession('test'),body:rewardConfirm})
+await shop('review',{cookie:testSession('test'),body:rewardConfirm})
+const rewarded=await rewardAccount()
+assert.deepEqual([rewarded.points,rewarded.balance,rewarded.earned],[0,originalBalance+100,100])
+const progress=(await visit('test','operations/wallet?q=ana%40example.invalid'))[0]
+assert.equal(progress.earned,100)
+await visit('test','sale-correction',{id:secondHalf.id,revision:0,action:'void',reason:'Anular compra de prueba'})
+assert.equal((await rewardAccount()).points,50)
+assert.equal((await rewardAccount()).balance,originalBalance)
+const multiple=await rewardSale()
+multiple.lines[0].q=5
+await visit('cash','sale',multiple)
+assert.equal((await rewardAccount()).balance,originalBalance+300)
+const deferred={...await rewardSale(),method:'Crédito',credit:{initial:10.55,method:'Zelle',due:payDate},customer:{name:'Ana',document:'V-34256'}}
+await visit('test','sale',deferred)
+assert.equal((await rewardAccount()).points,10)
+await visit('test','account-payment',{kind:'sale',id:deferred.id,amount:1.45,method:'Zelle',reference:'',key:crypto.randomUUID()})
+assert.equal((await rewardAccount()).points,12)
+console.log('OK: points from POS, confirmed orders and paid installments, automatic conversion, carry, cancellation and duplicate protection')
+const pointsDelivery={...delivered,id:crypto.randomUUID(),method:'store',lines:secondHalf.lines,total:5220}
+await shop('order',{body:pointsDelivery,cookie:creditSession,status:201})
+await shop('review',{cookie:testSession('test'),body:{...rewardConfirm,id:pointsDelivery.id}})
+assert.equal((await rewardAccount()).points,62)
+const pointsWallet={...secondHalf,id:crypto.randomUUID(),wallet:true,due:0,method:'wallet'}
+await shop('order',{body:pointsWallet,cookie:creditSession,status:201})
+await shop('review',{cookie:testSession('test'),body:{...rewardConfirm,id:pointsWallet.id}})
+assert.equal((await rewardAccount()).points,62)
+console.log('OK: shipping and redeemed wallet balances excluded from points')

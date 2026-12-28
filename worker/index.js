@@ -474,6 +474,13 @@ const storeHandler={async fetch(request,env,ctx){
   const received=p.received==null?due:Number(p.received)
   if(cash&&(!Number.isFinite(received)||received<due||received>1e12||Math.abs(received*100-Math.round(received*100))>.001))return fail('El efectivo recibido debe cubrir el total.')
   const payment={currency,rate,...rateInfo,reference,store:await storeProfile(db),received:cash?received:null,change:cash?Math.round((received-due)*100)/100:null,amount:due}
+  const loyaltyEmail=normalizedEmail(a.loyaltyEmail)
+  if(loyaltyEmail){
+   if(!shopEmail(loyaltyEmail)||!await db.prepare('SELECT 1 FROM shop_customers WHERE email=?').bind(loyaltyEmail).first()){
+    return fail('Revisa el correo de fidelidad. El cliente debe estar registrado en la tienda.')
+   }
+   payment.loyaltyEmail=loyaltyEmail
+  }
   if(customer&&!customer.id&&(customer.document||customer.phone)){
    const knownCustomer=await db.prepare("SELECT id FROM customers WHERE (document<>'' AND document=?) OR (phone<>'' AND phone=?) LIMIT 1").bind(customer.document,customer.phone).first()
    customer.id=knownCustomer?.id||crypto.randomUUID()

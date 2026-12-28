@@ -3,11 +3,11 @@ const operationsText=(x,n)=>typeof x==='string'&&x.trim().length<=n
 const promoCode=x=>String(x??'').trim().toUpperCase()
 const teamRoles=['owner','manager','cashier']
 async function walletBalance(db,email){
- return email?(await db.prepare('SELECT coalesce(sum(cents),0) AS total FROM wallet_entries WHERE email=?').bind(email).first()).total:0
+ return email?(await db.prepare('SELECT max(0,coalesce(sum(cents),0)) AS total FROM wallet_entries WHERE email=?').bind(email).first()).total:0
 }
 async function checkoutCredits(db,a,customer,sub,shipping){
  const delivery=a.delivery?'delivery':'pickup'
- let discount=0
+ let discount=0,freeShipping=false
  const code=promoCode(a.promo)
  if(code){
   const offer=await db.prepare('SELECT * FROM shop_promotions WHERE code=? AND active=1').bind(code).first()
@@ -19,12 +19,13 @@ async function checkoutCredits(db,a,customer,sub,shipping){
   }
   if(offer.kind==='shipping'){
    if(delivery!=='delivery')return {error:'Elige envío para usar este cupón.'}
+   freeShipping=true
    discount=shipping
   }else discount=offer.kind==='fixed'?Math.min(offer.amount,sub):Math.min(sub,Math.round(sub*offer.amount/100))
  }
  const total=sub+shipping-discount,balance=await walletBalance(db,customer?.email)
  const wallet=a.wallet===true?Math.min(total,balance):0
- return {delivery,sub,shipping,discount,code,total,balance,wallet,due:total-wallet}
+ return {delivery,sub,shipping,discount,freeShipping,code,total,balance,wallet,due:total-wallet}
 }
 
 async function storeOperations(request,env,url,staff,ctx){
@@ -40,7 +41,7 @@ async function storeOperations(request,env,url,staff,ctx){
   if(path==='promotions'&&owner)return json({promotions:(await db.prepare('SELECT * FROM shop_promotions ORDER BY code').all()).results})
   if(path==='wallet'&&owner){
    const q=(url.searchParams.get('q')||'').trim().slice(0,120)
-   const customers=(await db.prepare("SELECT c.email,c.first_name,c.last_name,coalesce((SELECT sum(w.cents) FROM wallet_entries w WHERE w.email=c.email),0) AS balance FROM shop_customers c WHERE instr(lower(c.email||' '||c.first_name||' '||c.last_name),lower(?))>0 OR ?='' ORDER BY c.email LIMIT 80").bind(q,q).all()).results
+   const customers=(await db.prepare("SELECT c.email,c.first_name,c.last_name,max(0,coalesce((SELECT sum(w.cents) FROM wallet_entries w WHERE w.email=c.email),0)) AS balance,coalesce(l.points,0) AS points,coalesce(l.earned_cents,0) AS earned FROM shop_customers c LEFT JOIN loyalty_progress l ON l.email=c.email WHERE instr(lower(c.email||' '||c.first_name||' '||c.last_name),lower(?))>0 OR ?='' ORDER BY c.email LIMIT 80").bind(q,q).all()).results
    return json(customers)
   }
   return fail('Acceso restringido.',403)

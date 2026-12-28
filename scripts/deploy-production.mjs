@@ -62,8 +62,8 @@ const runD1 = body => request(d1, {
 });
 
 const [migration] = await runD1({ sql: "SELECT name FROM sqlite_master WHERE name='sale_payment_allocations'" });
-if (!migration.results.length) {
-  const sql = await readFile('drizzle/0014_promotions_wallet_ops.sql', 'utf8');
+async function applyMigration(filename) {
+  const sql = await readFile(filename, 'utf8');
   const batch = [];
   let lines = [];
   let trigger = false;
@@ -76,13 +76,17 @@ if (!migration.results.length) {
       trigger = false;
     }
   }
-  if (lines.length) throw new Error('La migración 0014 tiene una sentencia incompleta.');
+  if (lines.length) throw new Error('Sentencia incompleta en ' + filename);
   const applied = await runD1({ batch });
   if (applied.length !== batch.length || applied.some(statement => !statement.success)) {
-    throw new Error('Cloudflare no completó la migración 0014.');
+    throw new Error('Cloudflare no completó ' + filename);
   }
 }
+if (!migration.results.length) await applyMigration('drizzle/0014_promotions_wallet_ops.sql');
 await runD1({ sql: 'SELECT must_change, o.wallet_cents FROM auth_accounts CROSS JOIN shop_orders o CROSS JOIN sale_payment_allocations LIMIT 0' });
+
+await applyMigration('drizzle/0015_loyalty.sql');
+await runD1({ sql: 'SELECT points, earned_cents FROM loyalty_progress LIMIT 0' });
 
 const manifest = {};
 const filesByHash = new Map();

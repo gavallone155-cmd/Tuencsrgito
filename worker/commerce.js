@@ -53,7 +53,8 @@ async function commerceRoute(request,env,url,staff,ctx){
  const customer=token?await db.prepare('SELECT c.email,c.first_name,c.last_name FROM shop_sessions s JOIN shop_customers c ON c.email=s.email WHERE s.token_hash=? AND s.expires>?').bind(await sha(token),Date.now()).first()??null:null
  if(request.method==='GET'&&path==='account'){
   const orders=customer?(await db.prepare('SELECT id,created,method,CASE WHEN EXISTS (SELECT 1 FROM sale_changes c WHERE c.sale_id=shop_orders.id AND c.action=\'void\') THEN \'cancelled\' ELSE status END AS status,total_cents,items FROM shop_orders WHERE customer_account=? ORDER BY created DESC LIMIT 50').bind(customer.email).all()).results:[]
-  return json({customer,orders,balance:await walletBalance(db,customer?.email)})
+  const rewards=customer?await db.prepare('SELECT points,earned_cents FROM loyalty_progress WHERE email=?').bind(customer.email).first():null
+  return json({customer,orders,balance:await walletBalance(db,customer?.email),points:rewards?.points??0,earned:rewards?.earned_cents??0})
  }
  if(request.method!=='POST'||request.headers.get('origin')!==url.origin||request.headers.get('content-type')!=='application/json')return fail('Acceso restringido.',403)
  if(+(request.headers.get('content-length')||0)>1000000)return fail('El comprobante es demasiado grande.',413)
@@ -169,7 +170,7 @@ async function commerceRoute(request,env,url,staff,ctx){
  if(adjusted&&due===0)checkout.method=wallet?'wallet':'complimentary'
  const proof=due>0&&a.method!=='store'?shopProof(a.proof):null
  if(due>0&&a.method!=='store'&&!proof)return fail('Adjunta una captura JPG, PNG o WebP de menos de 700 KB.')
- if(adjusted)Object.assign(checkout,{discount,wallet,due,code})
+ if(adjusted)Object.assign(checkout,{discount,wallet,due,code,freeShipping:credits.freeShipping})
  lines[0].checkout=checkout
  let result
  try{

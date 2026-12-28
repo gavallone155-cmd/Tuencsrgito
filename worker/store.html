@@ -340,7 +340,7 @@ body:not(.dash) .search{min-width:0;border-radius:24px}
 .cash-row b{font-size:19px;color:#133c65;white-space:nowrap}
 .cancelled-state{display:inline-block;font-size:12px;color:#91273c;background:#f9eaec;border-radius:8px;margin:4px;padding:4px 7px}
 .cash-row .dashghost{min-height:42px;font-size:13px;border-radius:10px}
-.footer-socials{display:flex;gap:12px;flex-wrap:wrap}.footer-socials a,.wa-button{display:inline-flex;align-items:center;gap:8px}.footer-socials a{padding:8px 4px}.footer-socials svg,.wa-button svg{width:21px;height:21px;flex:none}.foot small{color:#dceaf8}.footer-socials svg[fill="currentColor"],.wa-button svg{fill:currentColor;stroke:none}.footer-socials a:focus-visible,.wa-button:focus-visible{outline:2px solid currentColor;outline-offset:4px}
+.loyalty-card{padding:16px;border-radius:16px;background:#e6f5ff;display:grid;gap:8px}.loyalty-card progress{width:100%;accent-color:#124979}.loyalty-card p{margin:0}.footer-socials{display:flex;gap:12px;flex-wrap:wrap}.footer-socials a,.wa-button{display:inline-flex;align-items:center;gap:8px}.footer-socials a{padding:8px 4px}.footer-socials svg,.wa-button svg{width:21px;height:21px;flex:none}.foot small{color:#dceaf8}.footer-socials svg[fill="currentColor"],.wa-button svg{fill:currentColor;stroke:none}.footer-socials a:focus-visible,.wa-button:focus-visible{outline:2px solid currentColor;outline-offset:4px}
 .business-footer{text-align:center;color:#526b81;font-size:13px;padding:22px 0 5px;margin-top:12px;border-top:1px solid #dce4ed}
 .price-preview{padding:11px 12px;background:#edf4fc;color:#133b61;font-size:14px;border-radius:10px;font-weight:650}
 .pull-cue{position:fixed;z-index:3000;top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);padding:10px 17px;white-space:nowrap;border-radius:30px;color:#fff;background:#153f69;font-size:14px;box-shadow:0 4px 16px #0b2c5029}
@@ -569,7 +569,7 @@ body.dash:has(.pos-mode) #toast{bottom:auto;top:calc(12px + env(safe-area-inset-
 <div class="bar"><span data-icon="pin"></span>Valera · Retira en el C.C. Lameda, local 10</div>
 <header class="wrap"><a class="logo" href="/"><i></i><div>Tu Encarguito</div></a>
 <label class="search"><span data-icon="search"></span><input id="q" type="search" placeholder="Busca productos, marcas o tallas" aria-label="Buscar productos"><button type="button" aria-label="Buscar" data-action="search" data-icon="search"></button></label>
-<div class="tools"><button id="favorites" class="icon" aria-label="Favoritos" data-action="favlist"><i data-icon="heart"></i><span>Favoritos</span></button><button class="icon" data-action="bag" aria-label="Abrir bolsa"><i data-icon="bag"></i><span id="bagtitle">Mi bolsa</span><b class="count" id="count">0</b></button></div></header><div class="wrap" id="shopAccountLink" hidden><button data-action="customer-offers" class="text">Avisos de ofertas</button> <button class="text" data-action="shop-account">Mi cuenta y billetera</button></div>
+<div class="tools"><button id="favorites" class="icon" aria-label="Favoritos" data-action="favlist"><i data-icon="heart"></i><span>Favoritos</span></button><button class="icon" data-action="bag" aria-label="Abrir bolsa"><i data-icon="bag"></i><span id="bagtitle">Mi bolsa</span><b class="count" id="count">0</b></button></div></header><div class="wrap" id="shopAccountLink" hidden><button data-action="customer-offers" class="text">Avisos de ofertas</button> <button class="text" data-action="shop-account">Mi cuenta, puntos y billetera</button></div>
 <main class="wrap"><nav id="cats" aria-label="Categorías"></nav>
 <div id="newYear" hidden><b>¡Feliz Año 2027!</b> Te desea Tu Encarguito</div>
 <section class="hero" id="hero" data-clip="welcome"><video playsinline muted loop hidden preload="metadata" id="featuredClip" aria-hidden="true"></video><div id="heroProduct"><img class="heroStill" src="/foto/cefe869e-eedb-5781-8927-dc39b126f189-vista-1" alt="Set de skincare Medicube"></div><div class="city">SKINCARE</div><h1>Bienvenidos a<br><em>Tu Encarguito</em></h1><a class="btn red" href="#shop">Ver catálogo</a><div class="slideControls"><button class="dot" aria-label="Banner 1" aria-pressed="true"></button><button class="dot" aria-label="Banner 2" aria-pressed="false"></button><button class="dot" aria-label="Banner 3" aria-pressed="false"></button><button id="heroPause" aria-label="Pausar banners">Ⅱ</button></div></section>
@@ -1046,7 +1046,7 @@ document.addEventListener('click',async e=>{
  if(d.received!==''&&!Number.isFinite(+d.received))return $('error').textContent='Verifica el efectivo recibido.'
  saleId=saleId||crypto.randomUUID();save('saleId',saleId)
  const payload={id:saleId,method:d.method,lines:entries().map(x=>({id:x.id,q:x.q,rev:x.rev,price:price(x)})),
-  customer:d.customer,credit:{due:d.due,initial:+d.initial||0,method:d.initialMethod,reference:d.reference},
+  customer:d.customer,loyaltyEmail:d.loyaltyEmail,credit:{due:d.due,initial:+d.initial||0,method:d.initialMethod,reference:d.reference},
   discount:owner?+d.discount||0:0,payment:{currency:d.currency,rate:bs?+d.rate:null,
    rateSource:bs&&d.quote?'bcv':'manual',rateDate:bs?d.quote?.date:undefined,
    reference:d.reference,received:d.received===''?null:+d.received}}
@@ -1604,6 +1604,7 @@ function posCheckoutFields(){
   field('posReceived','Efectivo recibido (opcional)',d.received,'type="number" min="0" step=".01" inputmode="decimal"')+
   field('posRef','Referencia del pago (opcional)',d.reference,'maxlength="100"')+
   (owner?field('posDiscount','Descuento %',d.discount,'type="number" min="0" max="90" step=".01" inputmode="decimal"'):'')+
+  field('posLoyalty','Correo para acumular puntos (opcional)',d.loyaltyEmail||'','type="email" autocomplete="off" maxlength="180" placeholder="Correo registrado en la tienda"')+
   '<details id="posCustomer" class="pos-customer" '+(d.showCustomer||d.method==='Crédito'?'open':'')+'><summary>Cliente <span id="posSelected">'+esc(c.name||'Consumidor final')+'</span></summary>'+
   '<label>Buscar cliente guardado<input id="posFind" placeholder="Nombre o cédula / RIF" autocomplete="off"></label><div id="posResults" class="pos-results"></div><div class="pos-grid">'+
   field('posName','Nombre',c.name,'maxlength="120"')+field('posDocument','Cédula / RIF',c.document,'maxlength="120"')+'</div>'+
@@ -1617,7 +1618,7 @@ function posCheckoutFields(){
 function readPosDraft(){
  if(!$('method'))return
  const val=id=>$(id)?.value??''
- posDraft={...posDraft,due:val('posDue'),initial:val('posInitial'),initialMethod:val('posInitialMethod'),
+ posDraft={...posDraft,loyaltyEmail:val('posLoyalty'),due:val('posDue'),initial:val('posInitial'),initialMethod:val('posInitialMethod'),
   method:val('method'),currency:val('posCurrency'),rate:val('posRate'),reference:val('posRef'),
   received:val('posReceived'),discount:val('posDiscount')||'0',showCustomer:$('posCustomer').open,
   customer:{...posDraft.customer,name:val('posName'),document:val('posDocument')}}
@@ -1686,8 +1687,9 @@ function bindPosCheckout(){
   update()
  }
  refresh.onclick=()=>loadRate(true)
- for(const id of ['posRef','posReceived','posDiscount','posDue','posInitial','posInitialMethod'])if($(id))$(id).oninput=update
+ for(const id of ['posLoyalty','posRef','posReceived','posDiscount','posDue','posInitial','posInitialMethod'])if($(id))$(id).oninput=update
  const setCustomer=c=>{
+  $('posLoyalty').value=''
   posDraft.customer=c
   $('posName').value=c.name||''
   $('posDocument').value=c.document||''

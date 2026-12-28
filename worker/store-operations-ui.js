@@ -83,7 +83,7 @@ async function promotionsPage(){
 async function walletPage(query=''){
  const customers=await api('operations/wallet?q='+encodeURIComponent(query))
  if(section!=='wallet')return
- $('dashcontent').innerHTML='<section class="dsection"><h2>Billeteras de clientes</h2><form id="walletSearch" class="row"><label>Cliente<input name="q" value="'+esc(query)+'" placeholder="Nombre o correo"></label><button class="dashghost">Buscar</button><p role="status"></p></form>'+customers.map(c=>'<article class="web-order"><b>'+esc(c.first_name+' '+c.last_name)+'</b><p>'+esc(c.email)+' · Saldo '+usd(c.balance/100)+'</p>'+button('wallet-add',c.email,'Abonar saldo','dashcta')+'</article>').join('')+(!customers.length?'<p>No hay clientes registrados que coincidan.</p>':'')+'</section>'
+ $('dashcontent').innerHTML='<section class="dsection"><h2>Billeteras de clientes</h2><form id="walletSearch" class="row"><label>Cliente<input name="q" value="'+esc(query)+'" placeholder="Nombre o correo"></label><button class="dashghost">Buscar</button><p role="status"></p></form>'+customers.map(c=>'<article class="web-order"><b>'+esc(c.first_name+' '+c.last_name)+'</b><p>'+esc(c.email)+' · Saldo '+usd(c.balance/100)+'</p><small>'+c.points+' de 100 puntos · '+usd(c.earned/100)+' ganados en recompensas</small><br>'+button('wallet-add',c.email,'Abonar saldo','dashcta')+'</article>').join('')+(!customers.length?'<p>No hay clientes registrados que coincidan.</p>':'')+'</section>'
  bindOperationsForm('walletSearch',a=>walletPage(a.q))
 }
 function walletAdd(email){
