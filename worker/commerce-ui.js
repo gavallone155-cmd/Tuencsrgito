@@ -134,9 +134,10 @@ function bsSummary(cents,q){
 }
 async function showBagRate(){
  const box=$('bagRate')
+ box.hidden=true
  try{
-  const q=await api('shop/quote')
-  if(box.isConnected&&q.rate)box.innerHTML='Subtotal en bolívares'+bsSummary(Math.round(total()*100),q)
+  const q=await api('shop/quote?bag=1')
+  if(box.isConnected&&q.rate){box.innerHTML='Subtotal en bolívares'+bsSummary(Math.round(total()*100),q);box.hidden=false}
  }catch{}
 }
 async function shopCheckout(){
@@ -450,6 +451,8 @@ async function storeSettingsPage(){
    field('email','Correo de contacto',profile.email,'type="email" maxlength="180"')+
    field('address','Dirección comercial',profile.address,'maxlength="250"')+
    '<p class="full">Estos datos aparecen en los nuevos comprobantes comerciales.</p><h2 class="full">Pagos y delivery</h2>'+
+   '<label class="full" style="display:flex;align-items:center;gap:12px;cursor:pointer"><input type="checkbox" role="switch" name="showBagBs" style="width:24px;height:24px;min-height:0;flex:none;accent-color:#123660"><span>Mostrar subtotal en bolívares en la bolsa</span></label>'+
+   '<small class="full">Aunque lo ocultes, el cliente verá el monto al elegir Pago móvil o transferencia en Bs.</small>'+
    '<label class="full">Tasa para compras web en Bs.<select name="rateMode"><option value="USD">Dólar BCV</option><option value="EUR">Euro BCV</option><option value="manual">Otra tasa manual</option></select></label>'+
    field('manualRate','Bolívares por unidad de precio',profile.deliverySettings?.manualRate||'','inputmode="decimal" maxlength="20"')+
    '<small class="full" id="rateExample"></small>'+
@@ -458,6 +461,7 @@ async function storeSettingsPage(){
    field('zelle','Nombre y correo o teléfono de Zelle',zelle,'maxlength="180"')+
    '<p class="full">El cliente verá estos datos al elegir Zelle.</p><button class="dashcta full" type="submit">Guardar configuración</button><p id="profileStatus" class="full" role="status"></p></form></section>'
   const fields=$('storeProfileForm').elements
+  fields.showBagBs.checked=profile.deliverySettings?.showBagBs===true
   fields.rateMode.value=profile.deliverySettings?.rateMode||'USD'
   fields.rateMode.onchange=()=>{
    const manual=fields.rateMode.value==='manual'
@@ -471,7 +475,7 @@ async function storeSettingsPage(){
    const submit=event.submitter,form=event.currentTarget,status=$('profileStatus')
    submit.disabled=true
    try{
-    const saved=await api('shop/store-profile',Object.fromEntries(new FormData(form)))
+    const saved=await api('shop/store-profile',{...Object.fromEntries(new FormData(form)),showBagBs:fields.showBagBs.checked})
     form.elements.rif.value=saved.profile.rif
     status.textContent='Configuración guardada.'
    }catch(error){status.textContent=error.message}

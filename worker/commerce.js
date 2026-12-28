@@ -19,8 +19,9 @@ async function storeProfile(db){
 }
 
 
-async function onlineQuote(db){
+async function onlineQuote(db,bagOnly=false){
  const settings=(await storeProfile(db)).deliverySettings||{}
+ if(bagOnly&&settings.showBagBs!==true)return {}
  const mode=settings.rateMode||'USD'
  if(mode==='manual')return {mode,rate:settings.manualRate,date:settings.manualDate,source:'Tienda'}
  const quote=await bcvQuote(mode)
@@ -39,7 +40,7 @@ function shopProof(value){
 
 async function commerceRoute(request,env,url,staff,ctx){
  const path=url.pathname.slice('/api/shop/'.length),db=env.DB
- if(request.method==='GET'&&path==='quote')return json(await onlineQuote(db))
+ if(request.method==='GET'&&path==='quote')return json(await onlineQuote(db,url.searchParams.get('bag')==='1'))
  if(request.method==='GET'&&path==='config')return json({origin:baseOrigin,...(await storeProfile(db)).deliverySettings,zelle:(await db.prepare("SELECT value FROM shop_settings WHERE key='zelle'").first())?.value??env.STORE_ZELLE??''})
  if(request.method==='GET'&&path==='store-profile'){
   if(!staff.owner)return fail('Acceso restringido.',403)
@@ -81,6 +82,10 @@ async function commerceRoute(request,env,url,staff,ctx){
  if(path==='store-profile'){
   if(!staff.owner)return fail('Acceso restringido.',403)
   const profile={deliverySettings:(await storeProfile(db)).deliverySettings||{}}
+  if(a.showBagBs!==undefined){
+   if(typeof a.showBagBs!=='boolean')return fail('Revisa la opción del subtotal en bolívares.')
+   profile.deliverySettings.showBagBs=a.showBagBs
+  }
   if(a.rateMode!==undefined){
    if(!['USD','EUR','manual'].includes(a.rateMode))return fail('Selecciona una tasa válida.')
    const settings=profile.deliverySettings
