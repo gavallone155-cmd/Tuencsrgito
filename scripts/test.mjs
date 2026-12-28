@@ -672,3 +672,7 @@ assert.equal((await catalog()).find(x=>x.id===editable.id).promo,null)
 console.log('OK: scheduled price rules, selected and full catalog, admin permissions, conflicts and expiry controls')
 assert.ok(landing.includes("photo(x,'bag-photo',true)")&&landing.includes('img.bag-photo{width:100%;height:100%'))
 assert.ok(landing.includes('PARA TUS NIÑOS')&&landing.includes('Daniela Avallone')&&landing.includes('Ofertas destacadas'))
+
+assert.ok(landing.includes('.shelf-track:focus,.carousel:focus{outline:none!important}'))
+assert.ok(landing.includes('id="scanFrame"')&&landing.includes('aspect-ratio:16/9')&&landing.includes('scan-guide'))
+console.log('OK: mobile carousel focus and rectangular barcode camera frame')
