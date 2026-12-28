@@ -17,6 +17,7 @@ sql.exec(fs.readFileSync('drizzle/0009_access_recovery.sql','utf8'))
 sql.exec(fs.readFileSync('drizzle/0010_customer_chat_push.sql','utf8'))
 sql.exec(fs.readFileSync('drizzle/0011_inventory_tools.sql','utf8'))
 sql.exec(fs.readFileSync('drizzle/0012_catalog_version.sql','utf8'))
+sql.exec(fs.readFileSync('drizzle/0013_employee_payments.sql','utf8'))
 const env={STORE_OWNER:'test@example.invalid',SETUP_TOKEN:'x'.repeat(40),AUTH_PEPPER:'y'.repeat(64),ASSETS:{fetch(req){let p=new URL(req.url).pathname;const f='dist/assets'+p;return fs.existsSync(f)?new Response(fs.readFileSync(f),{headers:{'content-type':'image/webp'}}):new Response(null,{status:404})}},DB:{prepare(s){
 const st=sql.prepare(s);let params=[]
 return {bind(...x){params=x;return this},all(){return {results:st.all(...params)}},first(){return st.get(...params)},run(){return {meta:st.run(...params)}}}
@@ -676,3 +677,21 @@ assert.ok(landing.includes('PARA TUS NIÑOS')&&landing.includes('Daniela Avallon
 assert.ok(landing.includes('.shelf-track:focus,.carousel:focus{outline:none!important}'))
 assert.ok(landing.includes('id="scanFrame"')&&landing.includes('aspect-ratio:16/9')&&landing.includes('scan-guide'))
 console.log('OK: mobile carousel focus and rectangular barcode camera frame')
+
+const payDate=new Date(Date.now()-14400000).toISOString().slice(0,10)
+const payrollInput={id:crypto.randomUUID(),employee:'Empleado de prueba',kind:'Sueldo',day:payDate,period:payDate.slice(0,7),amount:50,method:'Transferencia',reference:'PRUEBA'}
+await visit('cash','employee-payment',payrollInput,403)
+await visit('sister','employee-payment',{...payrollInput,amount:-5},400)
+await visit('sister','employee-payment',payrollInput)
+await visit('sister','employee-payment',payrollInput)
+const payrollFin=await visit('sister','finance?month='+payrollInput.period)
+assert.equal(payrollFin.payroll.filter(x=>x.id===payrollInput.id).length,1)
+assert.equal(payrollFin.expenses.filter(x=>x.id===payrollInput.id).length,1)
+assert.equal(payrollFin.expenses.find(x=>x.id===payrollInput.id).amount,50)
+await visit('cash','employee-payment-void',{id:payrollInput.id,reason:'Prueba'},403)
+await visit('sister','employee-payment-void',{id:payrollInput.id,reason:'Error de prueba'})
+const payrollVoid=await visit('sister','finance?month='+payrollInput.period)
+assert.ok(payrollVoid.payroll.find(x=>x.id===payrollInput.id).voided_at)
+assert.ok(!payrollVoid.expenses.some(x=>x.id===payrollInput.id))
+assert.ok(landing.includes('Pago de empleados')&&landing.includes('grid-auto-columns:43%'))
+console.log('OK: private employee payment ledger, expense integration, duplicate prevention and audited cancellation')
