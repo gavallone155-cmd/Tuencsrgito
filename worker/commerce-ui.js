@@ -3,23 +3,57 @@ const codeOf=item=>'TE-'+item.id.replaceAll('-','').slice(0,12).toUpperCase()
 const scannedKey=value=>{const code=String(value??'').trim().toUpperCase();return /^\d{8,14}$/.test(code)?code.replace(/^0+(?=\d)/,''):code}
 const findCode=code=>{const value=scannedKey(code);return value?all.find(item=>codeOf(item)===value||scannedKey(item.barcode)===value):null}
 
+// Each frame uses the matching shop photograph. New uploads bypass the frame.
+const studioFrames={
+ '7620e558-aaee-5e0a-8ef2-ccef43f5ad45':[8,3,'2 24 276 290',
+ 'M15 219 Q16 206 40 193 L68 178 Q69 172 80 168 L99 159 L107 157 L113 151 L124 149 L127 140 L138 138 Q142 121 154 124 L168 128 Q200 133 222 114 Q224 96 229 95 Q235 92 239 101 L248 119 L258 158 L261 174 L265 188 L263 195 L236 205 L207 215 L172 225 L140 237 L105 246 Q78 247 59 243 Q19 246 16 231Z'],
+ 'a7fd5701-7569-54e7-ad1e-6f1ff7dabac9':[299,3,'285 47 294 309',
+ 'M299 136 L325 121 Q342 106 369 95 L375 87 L373 69 Q390 52 391 75 Q402 72 403 82 Q403 89 390 106 Q386 129 434 132 L454 116 Q464 111 466 120 L474 153 L483 169 L501 146 L506 146 L486 177 L498 217 L505 230 L507 251 Q514 274 546 293 Q559 302 560 320 L553 332 Q545 342 518 333 L484 320 L457 300 L412 264 L397 246 L381 233 L346 204 L319 186 L305 170 L299 161Z'],
+ '8f3ebbd6-fa2c-5ec7-a9cb-43c906872b4c':[590,3,'584 23 282 315',
+ 'M637 204 L646 165 L650 123 L671 99 L686 94 L687 81 L696 81 L698 94 L709 99 L718 130 L715 177 L720 227 L719 264 Q715 315 666 312 Q616 314 620 261Z M723 217 L728 169 L729 131 L740 106 L752 100 L754 91 L763 91 L764 99 L776 102 L795 128 L802 179 L819 247 Q845 331 777 327 Q723 329 727 270Z'],
+ '492d0ccb-47ea-5c01-9411-19ee5d99b57c':[299,374,'285 405 295 321',
+ 'M310 581 L320 505 Q327 473 347 468 L379 451 L383 420 L429 428 L461 426 L470 439 L467 452 L500 465 Q521 484 552 585 Q548 594 518 593 L500 558 L497 618 L492 618 L485 701 L469 702 L429 623 L391 698 Q375 723 365 715 L366 696 L360 680 L357 586 L347 541 L337 547 L328 593 Q313 597 310 581Z'],
+ '09df3753-0a7c-5623-b962-46cca5a46116':[590,374,'575 387 308 338',
+ 'M636 485 L648 449 L666 438 L671 448 L672 427 Q677 409 698 412 L699 401 L721 404 L729 410 Q747 400 754 419 L796 430 L820 435 L803 466 L814 474 L798 503 L796 526 L804 533 L792 549 L796 652 L782 668 L772 710 L715 707 L706 684 L682 667 L682 646 L670 603 L657 540 L636 529 L643 511Z']
+}
+
+function productArtwork(x,context="grid"){
+ if(!admin&&statuses['Sin foto'](x))return '<span class="requestPhoto">'+ico('chat')+'Pedir foto</span>'
+ const frame=studioFrames[x.id]
+ if(!frame||x.img!=='/foto/'+x.id)return context==="hero"?photo(x,'heroStill',true):photo(x,'catalogPhoto')
+ const [left,top,view,path]=frame,clipId='itemFrame-'+context+'-'+x.id
+ return '<svg class="studioFrame" viewBox="'+view+'" role="img" aria-label="'+esc(x.n)+'"><defs><clipPath id="'+clipId+'"><path d="'+path+'"/></clipPath></defs><image x="'+left+'" y="'+top+'" width="274" height="365" preserveAspectRatio="none" href="'+esc(originalPhoto(x.img+(x.id.startsWith('8f3ebbd6-')?'-2':'')))+'" clip-path="url(#'+clipId+')"/></svg>'
+}
+
+function shelfCard(item,group){
+ const reduction=item.promo?Math.round((1-item.promo/item.p)*100):0
+ return '<article class="shelf-card">'+
+  button('detail',item.id,'Ver '+item.n,'shelf-photo',productArtwork(item,"shelf"+group)+(reduction>0?'<span class="shelf-discount">−'+reduction+'%</span>':''))+
+  '<div class="shelf-copy">'+button('detail',item.id,item.n,'shelf-name')+
+  '<div class="shelf-footer"><span>'+tilePrice(item)+'</span>'+button('add',item.id,'Añadir '+item.n+' a mi bolsa','shelf-add','+')+'</div></div></article>'
+}
+let shelfMarkup=''
 function renderRails(list){
  const region=$('categoryRails')
  const show=!admin&&!cat&&!onlyFav&&!$('q').value.trim()&&$('sort').value==='rank'&&!['brand','size','budget'].some(id=>$(id).value)
  region.hidden=!show
  if(!show)return
  const groups=[['Calzado',x=>x.c==='Calzado','Calzado'],['Skincare',x=>x.c==='Belleza'&&/crema|serum|sérum|limpia|protector|mascarilla|hidrat|toner|tónico|mixsoon|facial|skin/i.test(x.n+' '+(x.brand||'')),'Belleza'],...['Infantil','Ropa','Bolsos','Accesorios','Tecnología'].map(c=>[c,x=>x.c===c,c])]
- region.innerHTML=groups.map(([title,keep,target])=>{
+ if(list.some(x=>x.promo))groups.unshift(['Ofertas destacadas',x=>x.promo,null])
+ const content=groups.map(([title,keep,target],group)=>{
   const products=list.filter(keep).slice(0,10)
   if(!products.length)return ''
-  return '<section class="category-shelf"><div class="shelf-title"><h2>'+title+'</h2><div>'+button('cat',categories.indexOf(target),'Ver categoría','text')+button('shelf-prev','','Anterior','shelf-arrow','‹')+button('shelf-next','','Siguiente','shelf-arrow','›')+'</div></div><div class="shelf-track" tabindex="0" aria-label="'+title+'">'+products.map(storefrontTile).join('')+'</div></section>'
+  const paused=motionPreference.matches
+  const playback=button('shelf-pause','',(paused?'Reanudar ':'Pausar ')+title,'shelf-arrow shelf-pause',paused?'▶':'Ⅱ')
+  return '<section class="category-shelf"><div class="shelf-title"><h2>'+title+'</h2><div>'+(target?button('cat',categories.indexOf(target),'Ver categoría','text'):button('offers','','Ver ofertas','text'))+button('shelf-prev','','Anterior','shelf-arrow','‹')+button('shelf-next','','Siguiente','shelf-arrow','›')+playback+'</div></div><div class="shelf-track" tabindex="0" aria-label="'+title+'">'+products.map(item=>shelfCard(item,group)).join('')+'</div></section>'
  }).join('')
+ if(content!==shelfMarkup){region.innerHTML=content;shelfMarkup=content}
 }
 
 async function showCustomerAccount(mode='login',after=null){
  if(mode==='login'){const data=await api('shop/account');shopAccount=data.customer
   if(shopAccount){
-   modal('Mi cuenta','<p>'+esc(shopAccount.first_name+' '+shopAccount.last_name)+'</p><div class="pos-payment"><b>Billetera · '+usd(data.balance/100)+'</b></div><h3>Mis pedidos</h3>'+shopOrdersHTML(data.orders,false)+button('shop-logout','','Cerrar sesión','btn light'))
+   modal('Mi cuenta','<p>'+esc(shopAccount.first_name+' '+shopAccount.last_name)+'</p><p><b>Billetera · '+usd(data.balance/100)+'</b></p><h3>Mis pedidos</h3>'+shopOrdersHTML(data.orders,false)+button('shop-logout','','Cerrar sesión','btn light'))
    return
   }
  }
@@ -45,93 +79,258 @@ async function proofData(file){
  }finally{image.close()}
 }
 
+function shopPin(p){
+ return p&&Number.isFinite(p.lat)&&Number.isFinite(p.lng)&&Math.abs(p.lat)<=85&&Math.abs(p.lng)<=180?{lat:p.lat,lng:p.lng}:null
+}
+function deliveryPrice(origin,dest){
+ if(!origin||!dest)return null
+ const r=Math.PI/180, a=Math.sin((dest.lat-origin.lat)*r/2)**2+Math.cos(origin.lat*r)*Math.cos(dest.lat*r)*Math.sin((dest.lng-origin.lng)*r/2)**2
+ const km=12742*Math.asin(Math.sqrt(Math.min(1,a)))
+ return {km:+km.toFixed(2),fee:Math.max(150,Math.round(55*km))}
+}
+function pinMap(host,initial,origin,update){
+ let center=initial||origin||{lat:9.32,lng:-70.61},zoom=initial||origin?16:13,selected=initial
+ host.innerHTML='<button class="btn light" type="button" data-gps>Usar mi ubicación actual</button><small>También puedes tocar el mapa para fijar el punto. Usa + para acercarte.</small><div class="pinMap"><div class="pinTiles"></div><div class="pinZoom"><button type="button" aria-label="Acercar">+</button><button type="button" aria-label="Alejar">−</button></div><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></div><small role="status" class="pinStatus"></small>'
+ const tiles=host.querySelector('.pinTiles'),status=host.querySelector('.pinStatus'),gps=host.querySelector('[data-gps]')
+ const scale=()=>256*2**zoom
+ const project=p=>[(p.lng+180)/360*scale(),(1-Math.asinh(Math.tan(p.lat*Math.PI/180))/Math.PI)/2*scale()]
+ function draw(){
+  const [cx,cy]=project(center),w=tiles.clientWidth,h=tiles.clientHeight
+  if(!w)return
+  let html=''
+  for(let x=Math.floor((cx-w/2)/256);x<=(cx+w/2)/256;x++)for(let y=Math.floor((cy-h/2)/256);y<=(cy+h/2)/256;y++){
+   html+='<img alt="" referrerpolicy="origin" draggable="false" style="left:'+Math.round(x*256-cx+w/2)+'px;top:'+Math.round(y*256-cy+h/2)+'px" src="https://tile.openstreetmap.org/'+zoom+'/'+x+'/'+y+'.png">'
+  }
+  tiles.innerHTML=html+(selected?'<b aria-label="Ubicación seleccionada"></b>':'')
+  for(const im of tiles.querySelectorAll('img'))im.onerror=()=>{status.textContent='Mapa sin conexión. Puedes usar el GPS y escribir la dirección.'}
+ }
+ function setPoint(lat,lng){
+  center=selected={lat:+lat.toFixed(6),lng:+lng.toFixed(6)}
+  status.textContent='Punto marcado · '+selected.lat+', '+selected.lng
+  draw();update(selected)
+ }
+ tiles.onclick=e=>{
+  const b=tiles.getBoundingClientRect(),[x,y]=project(center)
+  setPoint(Math.atan(Math.sinh(Math.PI*(1-2*(y+e.clientY-b.top-b.height/2)/scale())))*180/Math.PI,(x+e.clientX-b.left-b.width/2)/scale()*360-180)
+ }
+ host.querySelectorAll('.pinZoom button').forEach((b,i)=>b.onclick=()=>{zoom=Math.min(19,Math.max(10,zoom+(i?-1:1)));draw()})
+ gps.onclick=()=>{
+  if(!navigator.geolocation){status.textContent='Marca el punto en el mapa.';return}
+  gps.disabled=true;status.textContent='Buscando tu ubicación…'
+  navigator.geolocation.getCurrentPosition(p=>{gps.disabled=false;zoom=17;setPoint(p.coords.latitude,p.coords.longitude)},()=>{gps.disabled=false;status.textContent='No pudimos acceder al GPS. Toca el mapa para marcar el punto.'},{enableHighAccuracy:true,timeout:12000,maximumAge:0})
+ }
+ if(initial)status.textContent='Punto guardado · '+initial.lat+', '+initial.lng
+ requestAnimationFrame(draw)
+ const observer=new ResizeObserver(()=>{if(!host.isConnected)observer.disconnect();else draw()})
+ observer.observe(tiles)
+}
 async function shopCheckout(){
  if(!entries().length)return showBag()
- const [{customer,balance},config]=await Promise.all([api('shop/account'),api('shop/config')]);shopAccount=customer
+ modal('Finalizar pedido','<p id="checkoutWait">Preparando tu pedido…</p>'+button('bag','','Volver a la bolsa','text'))
+ const wait=$('checkoutWait')
+ let config,customer,balance
+ try{[{customer,balance},config]=await Promise.race([Promise.all([api('shop/account'),api('shop/config')]),new Promise((_,reject)=>setTimeout(()=>reject(Error('Revisa la conexión e intenta de nuevo.')),12000))])}
+ catch(e){if(wait.isConnected)wait.textContent=e.message;return}
+ if(!wait.isConnected||!dlg.open)return
+ shopAccount=customer
  webOrderId??=crypto.randomUUID()
- modal('Finalizar pedido','<form class="stack" id="webCheckout">'+(customer?'<p>'+esc(customer.first_name+' '+customer.last_name)+'</p>':'<label>Nombre y apellido<input name="name" autocomplete="name" required maxlength="141"></label><label>Correo<input name="email" type="email" required autocomplete="email" maxlength="180"></label>'+button('shop-account','','Iniciar sesión o crear cuenta','text'))+
- '<label>Cómo quieres recibirlo<select name="delivery"><option value="pickup">Retiro en C.C. Lameda, local 10</option>'+(config.delivery===null?'':'<option value="delivery">Envío local en Valera</option>')+'</select></label><label id="checkoutAddress" hidden>Dirección de envío<textarea name="address" maxlength="300" autocomplete="street-address"></textarea></label>'+
- '<label>Código de promoción<input name="promo" maxlength="24" autocapitalize="characters" placeholder="Opcional"></label>'+
- (customer?'<label><input type="checkbox" name="wallet"> Usar mi billetera · '+usd(balance/100)+'</label>':'')+
- '<button type="button" class="dashghost" id="refreshQuote">Actualizar total</button><div id="quoteSummary" class="pos-payment" aria-live="polite"></div>'+
- '<label id="checkoutMethod">Cómo quieres pagar<select name="method"><option value="store">Pagar en tienda al retirar</option><option value="zelle">Zelle · adjuntar captura</option></select></label>'+
- '<div id="zelleProof" hidden><p>'+(config.zelle?'Zelle de Tu Encarguito: <b>'+esc(config.zelle)+'</b>':'Si ya tienes los datos de Zelle de Tu Encarguito, adjunta tu captura. Si te faltan, consulta con la tienda antes de transferir.')+'</p><label>Captura del pago<input type="file" name="proof" accept="image/jpeg,image/png,image/webp"></label></div>'+
- '<button class="btn red" id="checkoutSubmit">Enviar pedido</button></form>'+button('bag','','Volver a la bolsa','text'))
- const form=$('webCheckout'),method=form.elements.method,upload=form.elements.proof,address=form.elements.address,submit=$('checkoutSubmit')
- if(delivery&&config.delivery!==null)form.elements.delivery.value='delivery'
- let quote=null,seq=0
- const fields=()=>({delivery:form.elements.delivery.value,promo:form.elements.promo.value,wallet:!!form.elements.wallet?.checked,lines:entries().map(({id,q})=>({id,q}))})
- const sync=()=>{
-  const shipped=form.elements.delivery.value==='delivery',needsPayment=quote?.due!==0
-  $('checkoutAddress').hidden=!shipped;address.required=shipped
-  $('checkoutMethod').hidden=!needsPayment
-  method.options[0].disabled=shipped&&needsPayment
-  if(shipped&&needsPayment&&method.value==='store')method.value='zelle'
-  const zelle=needsPayment&&method.value==='zelle'
-  $('zelleProof').hidden=!zelle;upload.required=zelle
+ const shipping=!!delivery
+ modal('Finalizar pedido','<form id="webCheckout">'+(customer?'<p>'+esc(customer.first_name+' '+customer.last_name)+'</p>':'<label>Nombre y apellido<input name="name" autocomplete="name" required maxlength="141"></label><label>Correo<input name="email" type="email" required autocomplete="email" maxlength="180"></label>')+
+ (shipping?'<h3>Delivery a domicilio</h3><label>Teléfono o WhatsApp<input name="phone" type="tel" autocomplete="tel" required maxlength="30" minlength="7"></label><label>Dirección y punto de referencia<textarea name="address" required minlength="5" maxlength="300" rows="2" placeholder="Sector, calle, casa o edificio"></textarea></label><div class="pinBox" id="destinationMap"></div><small>Desde Las Acacias · $0,55 por km en línea recta, mínimo $1,50. La tienda confirma la cobertura antes del despacho.</small>':'<p>Retiro en C.C. Lameda, local 10</p>')+
+ '<fieldset class="editor-options"><legend>Cupón y billetera</legend><label>Código de promoción<input name="promo" maxlength="24" autocapitalize="characters" autocomplete="off"></label>'+(customer?'<label><input type="checkbox" name="wallet" '+(balance>0?'':'disabled')+'> Usar billetera · '+usd(balance/100)+'</label>':'')+'<button id="applyCheckoutCredits" type="button" class="dashghost">Aplicar y actualizar total</button><small id="creditStatus" role="status"></small></fieldset>'+
+ '<div id="paySummary" aria-live="polite"></div><label>Cómo quieres pagar<select name="method"><option value="store">'+(shipping?'Coordinar pago con la tienda':'Pagar en tienda al retirar')+'</option><option value="mobile">Pago móvil en Bs.</option><option value="transferBs">Transferencia en Bs.</option><option value="zelle">Zelle</option></select></label><div id="zelleProof" hidden><p id="paymentInfo"></p><p id="rateInfo"></p><label>Adjuntar captura del pago<input type="file" name="proof" accept="image/jpeg,image/png,image/webp"></label><small>La tienda verificará el abono antes de confirmar.</small></div><button class="btn red" type="submit">Enviar pedido</button></form>'+button('bag','','Volver a la bolsa','text'))
+ const form=$('webCheckout'),method=form.elements.method,upload=form.elements.proof,submit=form.querySelector('button[type=submit]')
+ let point=null,fee=0,km=0,quote=null,finalCents=0,due=0,credits=null,sequence=0
+ const creditStatus=$('creditStatus'),applyCredits=$('applyCheckoutCredits')
+ const linesForOrder=()=>entries().map(({id,q})=>({id,q}))
+ const wantsCredits=()=>Boolean(form.elements.promo.value.trim()||form.elements.wallet?.checked)
+ const deliveryData=()=>shipping&&point?{...point,address:form.elements.address.value,phone:form.elements.phone.value}:null
+ function summarize(){
+  const base=Math.round(total()*100),pending=wantsCredits()&&!credits
+  finalCents=credits?.total??base+fee;due=credits?.due??finalCents
+  $('paySummary').innerHTML='Productos · '+usd(base/100)+(shipping?(point?'<br>Delivery · '+km.toFixed(2)+' km · '+usd(fee/100):'<br>Marca el destino para calcular el envío.'):'')+
+   (credits?.discount?'<br>Descuento · −'+usd(credits.discount/100):'')+(credits?.wallet?'<br>Billetera · −'+usd(credits.wallet/100):'')+
+   (!shipping||point?'<br><b>'+(credits?'Por pagar ':'Total ')+usd(due/100)+'</b>':'')
+  method.disabled=pending||Boolean(credits&&due===0)
+  const pay=!method.disabled&&method.value!=='store'
+  $('zelleProof').hidden=!pay;upload.required=pay
+  const bs=['mobile','transferBs'].includes(method.value)
+  $('rateInfo').textContent=!bs?'':shipping&&!point?'Selecciona tu ubicación antes de pagar.':quote?.rate?'Bs. '+(due*quote.rate/100).toFixed(2)+' · BCV '+quote.date+' · '+quote.rate+' Bs./USD':'Confirma el monto en bolívares con la tienda antes de transferir.'
  }
- async function updateQuote(){
-  const own=++seq;quote=null;submit.disabled=true;sync();$('error').textContent=''
+ function invalidateCredits(){
+  sequence++;credits=null;upload.value='';applyCredits.disabled=false
+  creditStatus.textContent=wantsCredits()?'Aplica los cambios para actualizar el total y continuar.':''
+  summarize()
+ }
+ form.elements.promo.oninput=invalidateCredits
+ if(form.elements.wallet)form.elements.wallet.onchange=invalidateCredits
+ applyCredits.onclick=async()=>{
+  if(!wantsCredits())return invalidateCredits()
+  if(shipping&&!point){creditStatus.textContent='Marca el destino antes de calcular el envío.';return}
+  const requested=++sequence
+  applyCredits.disabled=true
   try{
-   const next=await api('shop/quote',fields())
-   if(own!==seq||!form.isConnected)return
-   quote=next
-   $('quoteSummary').innerHTML='<b>Total: '+usd(quote.total/100)+'</b><br>Productos '+usd(quote.sub/100)+' · Envío '+usd(quote.shipping/100)+(quote.discount?' · Descuento −'+usd(quote.discount/100):'')+(quote.wallet?'<br>Billetera −'+usd(quote.wallet/100):'')+'<br><b>Por pagar: '+usd(quote.due/100)+'</b>'
-   sync();submit.disabled=false
-  }catch(error){if(own===seq&&form.isConnected){$('quoteSummary').textContent='Revisa el resumen';$('error').textContent=error.message}}
+   const data=await api('shop/checkout-summary',{promo:form.elements.promo.value,wallet:!!form.elements.wallet?.checked,delivery:deliveryData(),lines:linesForOrder()})
+   if(requested!==sequence||!form.isConnected)return
+   credits=data;creditStatus.textContent='Total actualizado.';upload.value='';summarize()
+  }catch(error){if(requested===sequence)creditStatus.textContent=error.message}
+  finally{if(requested===sequence)applyCredits.disabled=false}
  }
- form.elements.delivery.onchange=updateQuote
- form.elements.promo.oninput=()=>{quote=null;submit.disabled=true}
- form.elements.promo.onchange=updateQuote
- if(form.elements.wallet)form.elements.wallet.onchange=updateQuote
- $('refreshQuote').onclick=updateQuote
- method.onchange=sync
+ if(shipping)pinMap($('destinationMap'),null,config.origin,p=>{
+  point=p
+  const calc=deliveryPrice(config.origin,p)
+  fee=calc.fee;km=calc.km;invalidateCredits()
+ })
+ method.onchange=()=>{
+  const pay=method.value!=='store';upload.value=''
+  $('paymentInfo').textContent=(method.value==='zelle'?config.zelle:config.ves)||'Pide los datos de pago a la tienda por WhatsApp antes de transferir.'
+  summarize()
+  if(pay&&!quote&&method.value!=='zelle')api('shop/quote').then(q=>{if(form.isConnected){quote=q;summarize()}}).catch(()=>{})
+ }
+ summarize()
  form.onsubmit=async e=>{
-  e.preventDefault();if(!quote)return updateQuote()
-  submit.disabled=true
+  e.preventDefault()
+  if(submit.disabled)return
+  if(shipping&&!point){$('error').textContent='Marca el destino o usa tu ubicación.';$('destinationMap').scrollIntoView({block:'center'});$('destinationMap').querySelector('.pinStatus').textContent=$('error').textContent;return}
+  if(wantsCredits()&&!credits){creditStatus.textContent='Pulsa Aplicar y actualizar total antes de enviar.';applyCredits.focus();return}
+  const values=new FormData(form),mode=credits&&due===0?'wallet':method.value
+  const data={id:webOrderId,name:values.get('name'),email:values.get('email'),method:mode,total:finalCents,due,promo:form.elements.promo.value,wallet:!!form.elements.wallet?.checked,delivery:deliveryData(),lines:linesForOrder()}
+  submit.disabled=true;submit.textContent='Enviando…'
   try{
-   const values=new FormData(form),pay=quote.due?values.get('method'):'store'
-   const order=await api('shop/order',{...fields(),id:webOrderId,name:values.get('name'),email:values.get('email'),method:pay,address:values.get('address'),total:quote.total,due:quote.due,proof:pay==='zelle'?await proofData(upload.files[0]):null})
-   bag={};webOrderId=null;counter()
-   modal('Pedido recibido','<p>Referencia <b>'+esc(order.id.slice(0,8).toUpperCase())+'</b></p><p>'+(!order.due?'La tienda revisará tu pedido. El importe ya está cubierto.':pay==='zelle'?'Tu pago quedó pendiente de revisión.':'Paga cuando retires en el local.')+'</p>'+button('close','','Entendido','btn red'))
-  }catch(error){$('error').textContent=error.message;submit.disabled=false}
+   if(mode!=='store'&&mode!=='wallet')data.proof=await proofData(upload.files[0])
+   const order=await api('shop/order',data)
+   bag={};webOrderId=null;counter();delivery=0
+   modal('Pedido recibido','<p>Referencia <b>'+esc(order.id.slice(0,8).toUpperCase())+'</b> · '+usd(order.total/100)+'</p><p>'+(shipping?'La tienda confirmará el delivery contigo. ':'Retiro en el local. ')+(mode==='wallet'?'Pedido pendiente de confirmación.':mode!=='store'?'Captura recibida. Pago pendiente de verificación.':'Pedido pendiente de confirmación.')+'</p>'+button('close','','Entendido','btn red'))
+  }catch(err){if(form.isConnected){$('error').textContent=err.message;$('error').scrollIntoView({block:'nearest'});submit.disabled=false;submit.textContent='Enviar pedido'}}
  }
- await updateQuote()
 }
-
+function fulfillment(order){
+ const info=JSON.parse(order.items)[0]?.checkout,d=info?.shipping
+ const pay=({mobile:'Pago móvil en Bs.',transferBs:'Transferencia en Bs.',zelle:'Zelle',wallet:'Pagado con billetera',complimentary:'Sin monto por cobrar'})[info?.method||order.method]||(d?'Pago por coordinar':'Pago en tienda')
+ return pay+(info?.wallet?'<br>Billetera · '+usd(info.wallet/100)+' · Restante '+usd(info.due/100):'')+(info?.discount?'<br>Descuento · '+usd(info.discount/100):'')+(d?'<p><b>Delivery · '+d.km+' km · '+usd(d.fee/100)+'</b><br>'+esc(d.address)+'<br>'+esc(d.phone)+' · <a href="https://www.google.com/maps/search/?api=1&amp;query='+encodeURIComponent(d.lat+','+d.lng)+'" target="_blank" rel="noopener">Ver destino</a></p>':' · Retiro en tienda')
+}
+let webOrders=[]
 function shopOrdersHTML(orders,review){
- const labels={pending:'Pendiente de revisión',confirmed:'Confirmado',rejected:'Rechazado'}
- return orders.length?orders.map(order=>'<article class="web-order"><div class="row between"><b>'+esc(order.id.slice(0,8).toUpperCase())+' · '+usd(order.total_cents/100)+'</b><span>'+esc(labels[order.status])+'</span></div><small>'+esc(fmtDate(order.created))+' · '+(order.method==='zelle'?'Zelle':order.wallet_cents===order.total_cents&&order.wallet_cents>0?'Billetera':'Pago en tienda')+' · '+(order.delivery==='delivery'?'Envío':'Retiro')+'</small>'+(order.shipping_cents||order.discount_cents||order.wallet_cents?'<p>Envío '+usd(order.shipping_cents/100)+' · Descuento '+usd(order.discount_cents/100)+' · Billetera '+usd(order.wallet_cents/100)+'</p>':'')+(review&&order.address?'<p>Dirección: '+esc(order.address)+'</p>':'')+(review?'<p>'+esc(order.name)+' · '+esc(order.email)+'</p>':'')+'<ul>'+JSON.parse(order.items).map(line=>'<li>'+line.q+' × '+esc(line.name)+'</li>').join('')+'</ul>'+(review&&order.has_proof?'<a href="/api/shop/proof?id='+encodeURIComponent(order.id)+'" target="_blank" rel="noopener">Ver captura privada</a>':'')+(review&&order.status==='pending'?'<div class="row">'+button('web-confirm',order.id,order.method==='zelle'?'Confirmar pago':'Confirmar pedido','dashcta')+button('web-reject',order.id,'Rechazar','dashghost')+'</div>':'')+'</article>').join(''):'<p>Aún no hay pedidos.</p>'
+ const labels={pending:'Pendiente de revisión',confirmed:'Confirmado',rejected:'Rechazado',cancelled:'Anulado'}
+ return orders.length?orders.map(order=>'<article class="web-order"><div class="row between"><b>'+esc(order.id.slice(0,8).toUpperCase())+' · '+usd(order.total_cents/100)+'</b><span>'+esc(labels[order.status])+'</span></div><small>'+esc(fmtDate(order.created))+' · '+fulfillment(order)+'</small>'+(review?'<p>'+esc(order.name)+' · '+esc(order.email)+'</p>':'')+'<ul>'+JSON.parse(order.items).map(line=>'<li>'+line.q+' × '+esc(line.name)+'</li>').join('')+'</ul>'+(review&&order.has_proof?'<a href="/api/shop/proof?id='+encodeURIComponent(order.id)+'" target="_blank" rel="noopener">Ver captura privada</a>':'')+(review&&order.status==='pending'?'<div class="row">'+button('web-confirm',order.id,order.has_proof?'Confirmar pago':'Registrar cobro','dashcta')+button('web-reject',order.id,'Rechazar','dashghost')+'</div>':'')+(review&&order.has_sale?'<div class="row">'+button('receipt',order.id,'Ver comprobante','dashghost')+'</div>':'')+'</article>').join(''):'<p>Aún no hay pedidos.</p>'
 }
 async function onlineOrders(){
  $('dashcontent').innerHTML='<section class="dsection">Cargando pedidos…</section>'
  try{
   const rows=await api('shop/review')
   if(section!=='web-orders')return
-  $('dashcontent').innerHTML='<section class="dsection"><div class="row">'+button('dashnav','store-settings','Configurar Zelle','dashghost')+'</div>'+shopOrdersHTML(rows,true)+'</section>'
+  webOrders=rows
+  $('dashcontent').innerHTML='<section class="dsection"><div class="row">'+button('dashnav','store-settings','Configurar pagos y delivery','dashghost')+'</div>'+shopOrdersHTML(rows,true)+'</section>'
  }
  catch(err){if(section==='web-orders')$('dashcontent').textContent=err.message}
+}
+
+function confirmOnlineOrder(id){
+ const order=webOrders.find(order=>order.id===id)
+ if(!order||order.status!=='pending')return
+ const zelle=order.method==='zelle',meta=JSON.parse(order.items)[0]?.checkout
+ const covered=['wallet','complimentary'].includes(meta?.method)
+ const methods=['Efectivo USD','Efectivo Bs','Pago móvil','Zelle','Transferencia','Transferencia Bs','Punto de venta']
+ const select='<label>Método de pago<select name="paymentMethod" required><option value="">Selecciona cómo cobraste</option>'+methods.map(method=>'<option>'+esc(method)+'</option>').join('')+'</select></label>'
+ modal('Confirmar cobro','<form id="webPayment" class="stack"><p>Total <b>'+usd(order.total_cents/100)+'</b></p>'+(meta?.wallet?'<p>Billetera '+usd(meta.wallet/100)+' · Cobro restante '+usd(meta.due/100)+'</p>':'')+'<p>'+(covered?'Confirma el pedido. El cliente no tiene saldo pendiente.':zelle?'Confirma después de comprobar el abono por Zelle.':'Verifica el abono y la tasa antes de registrar el cobro.')+'</p>'+(covered||zelle?'':select)+'<div id="webPayRate" hidden><label>Tasa Bs. por USD usada en el cobro<input name="rate" type="number" min="0.000001" step="any" inputmode="decimal" disabled></label><small id="webRateStatus" aria-live="polite"></small></div><label>Referencia de pago (opcional)<input name="reference" maxlength="100"></label><button class="dashcta">Registrar venta y emitir comprobante</button></form>')
+ const form=$('webPayment'),rate=form.elements.rate,method=form.elements.paymentMethod
+ let rateRequest=0
+ if(method)method.onchange=async()=>{
+  const bolivars=['Efectivo Bs','Pago móvil','Transferencia Bs','Punto de venta'].includes(method.value)
+  const request=++rateRequest
+  $('webPayRate').hidden=!bolivars
+  rate.disabled=!bolivars
+  rate.required=bolivars
+  if(!bolivars||rate.value)return
+  const status=$('webRateStatus')
+  status.textContent='Consultando tasa BCV…'
+  try{
+   const quote=await api('bcv')
+   if(request!==rateRequest||!form.isConnected)return
+   if(!rate.value){rate.value=quote.rate;status.textContent='Tasa BCV del '+quote.date+'. Puedes ajustar la tasa al cobro recibido.'}
+   else status.textContent=''
+  }catch{
+   if(request===rateRequest&&form.isConnected)status.textContent='Escribe la tasa usada para el cobro.'
+  }
+ }
+ if(method&&['mobile','transferBs'].includes(meta?.method)){method.value=meta.method==='mobile'?'Pago móvil':'Transferencia Bs';method.disabled=true;method.onchange()}
+ form.onsubmit=async event=>{
+  event.preventDefault()
+  const submit=event.submitter
+  submit.disabled=true
+  try{
+   const result=await api('shop/review',{id,status:'confirmed',...Object.fromEntries(new FormData(form))})
+   await load()
+   await showReceipt(result.saleId)
+  }catch(err){if($('error'))$('error').textContent=err.message;submit.disabled=false}
+ }
 }
 
 function stopScan(){
  scanRun++;scanReader?.reset();scanReader=null
 }
 dlg.addEventListener('close',stopScan)
+function cameraScannerFields(label='Usar cámara'){
+ return '<button type="button" id="scanCamera" class="dashghost">'+label+'</button><div id="scanFrame" class="scan-frame" hidden><video id="scanVideo" playsinline muted aria-hidden="true"></video><div class="scan-guide" aria-hidden="true"></div><span class="scan-hint">Centra las barras en el recuadro</span></div><small id="scanStatus" aria-live="polite"></small>'
+}
 function scannerFields(){
- return '<div class="row scan-fields"><input id="scanValue" aria-label="Código de barras" placeholder="Escanea o escribe el código" autocomplete="off"><button type="button" id="scanApply" class="dashghost">Agregar</button><button type="button" id="scanCamera" class="dashghost">Usar cámara</button></div><video id="scanVideo" playsinline muted hidden></video><small id="scanStatus" aria-live="polite"></small><div id="claimBarcode" hidden></div>'
+ return '<div class="row scan-fields"><input id="scanValue" aria-label="Código de barras" placeholder="Escanea o escribe el código" autocomplete="off"><button type="button" id="scanApply" class="dashghost">Agregar</button></div>'+cameraScannerFields()+'<div id="claimBarcode" hidden></div>'
 }
 let scannerLibrary
-function bindScanner(accept){
- const input=$('scanValue'),status=$('scanStatus'),video=$('scanVideo'),camera=$('scanCamera')
+function bindCamera(accept){
+ const camera=$('scanCamera'),video=$('scanVideo'),frame=$('scanFrame'),status=$('scanStatus')
+ const label=camera.textContent
+ function close(){
+  stopScan();frame.hidden=true;camera.textContent=label
+ }
+ camera.onclick=async()=>{
+  if(!frame.hidden){close();status.textContent='';return}
+  const run=++scanRun
+  camera.disabled=true
+  frame.hidden=false
+  camera.textContent='Cerrar cámara'
+  status.textContent='Abriendo la cámara trasera…'
+  try{
+   if(!window.ZXing){
+    await (scannerLibrary??=new Promise((resolve,reject)=>{
+     const script=document.createElement('script')
+     script.src='/scanner.js?v=1'
+     script.onload=resolve;script.onerror=reject;document.head.append(script)
+    }).catch(error=>{scannerLibrary=null;throw error}))
+   }
+   if(run!==scanRun||!video.isConnected)return
+   const formats=['EAN_13','EAN_8','UPC_A','UPC_E','CODE_128','CODE_39','ITF'].map(key=>ZXing.BarcodeFormat[key])
+   const reader=scanReader=new ZXing.BrowserMultiFormatReader(new Map([[ZXing.DecodeHintType.POSSIBLE_FORMATS,formats]]))
+   let visibleCode='',lastSeen=0
+   await reader.decodeFromConstraints({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}},video,result=>{
+    if(run!==scanRun||!result)return
+    const code=result.getText(),now=Date.now()
+    const isNew=code!==visibleCode||now-lastSeen>1800
+    visibleCode=code;lastSeen=now
+    if(isNew)accept(code,close)
+   })
+   if(run!==scanRun||!video.isConnected)reader.reset()
+   else if(status.textContent==='Abriendo la cámara trasera…')status.textContent=''
+  }catch(error){
+   if(run===scanRun){
+    close()
+    status.textContent=error.name==='NotAllowedError'?'Permite el acceso a la cámara en el navegador o escribe el código.':'Cámara no disponible. Puedes escribir el código o usar un lector.'
+   }
+  }finally{camera.disabled=false}
+ }
+}
+function bindScanner(accept,success='agregado.') {
+ const input=$('scanValue'),status=$('scanStatus')
  const claim=$('claimBarcode')
- const submit=value=>{
+ const submit=(value,closeCamera)=>{
   const item=findCode(value)
   claim.hidden=true
   if(!item){
    const barcode=scannedKey(value)
    status.textContent='Código sin asignar.'
    if(!['owner','manager'].includes(role)||!/^[A-Z0-9._-]{3,64}$/.test(barcode))return
-   stopScan();video.hidden=true;camera.textContent='Usar cámara'
+   if(closeCamera)closeCamera()
+   else if(!$('scanFrame').hidden)$('scanCamera').click()
    claim.hidden=false
    claim.innerHTML='<div class="stack"><label>Buscar el producto y la talla del empaque<input id="claimSearch" type="search"></label><label>Producto<select id="claimItem"></select></label><button type="button" class="dashcta" id="claimSave">Vincular código '+esc(barcode)+'</button></div>'
    const draw=()=>{
@@ -149,40 +348,23 @@ function bindScanner(accept){
    }
    draw();$('claimSearch').focus();return
   }
-  status.textContent=accept(item)?item.n+' agregado.':'Revisa las existencias.';input.value='';input.focus()
+  const accepted=accept(item)
+  if(status.isConnected){status.textContent=accepted?item.n+' '+success:'Revisa las existencias.';input.value='';if(!closeCamera)input.focus()}
  }
  input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();submit(input.value)}}
  $('scanApply').onclick=()=>submit(input.value)
- camera.onclick=async()=>{
-  if(scanReader){stopScan();video.hidden=true;camera.textContent='Usar cámara';return}
-  const run=++scanRun
-  camera.disabled=true
-  try{
-   if(!window.ZXing){
-    await (scannerLibrary??=new Promise((resolve,reject)=>{const script=document.createElement('script')
-     script.src='https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js'
-     script.integrity='sha384-BzBxP10ZE72aitqj5UMmUsbKFliP/DZqA8Wq+BNNhlIJDGoEd1tpkMYXOg9+n6sB';script.crossOrigin='anonymous'
-     script.onload=resolve;script.onerror=reject;document.head.append(script)
-    }).catch(error=>{scannerLibrary=null;throw error}))
-   }
-   if(run!==scanRun||!video.isConnected)return
-   const reader=scanReader=new ZXing.BrowserMultiFormatReader()
-   video.hidden=false;camera.textContent='Apagar cámara'
-   let previous='',at=0
-   await reader.decodeFromConstraints({video:{facingMode:{ideal:'environment'}}},video,result=>{
-    if(run!==scanRun||!result)return
-    const code=result.getText(),now=Date.now()
-    if(code!==previous||now-at>2400){previous=code;at=now;submit(code)}
-   })
-   if(run!==scanRun||!video.isConnected)reader.reset()
-  }catch{if(run===scanRun){stopScan();video.hidden=true;camera.textContent='Usar cámara';status.textContent='Cámara no disponible. Escribe el código o conecta un lector de barras.'}}
-  finally{camera.disabled=false}
- }
+ bindCamera(submit)
 }
 
 function scanPOS(){
  modal('Escanear para caja',scannerFields()+button('bag','','Ver caja','dashcta'))
  bindScanner(item=>change(item.id,1))
+ $('scanValue').focus()
+}
+function scanInventory(){
+ modal('Buscar producto por código',scannerFields())
+ $('scanApply').textContent='Buscar'
+ bindScanner(item=>{stopScan();stockEditor(item.id);return true},'encontrado.')
  $('scanValue').focus()
 }
 const code39={'0':52,'1':289,'2':97,'3':352,'4':49,'5':304,'6':112,'7':37,'8':292,'9':100,A:265,B:73,C:328,D:25,E:280,F:88,T:19,'-':133,'*':148}
@@ -191,24 +373,44 @@ function labelBars(code){
  const bars=[]
  for(const char of '*'+code+'*'){
   const pattern=code39[char]
-  for(let bit=8;bit>=0;bit--){const width=pattern&(1<<bit)?3:1;if(bit%2===0)bars.push('<rect x="'+offset+'" width="'+width+'" height="34"/>');offset+=width}
+  for(let bit=8;bit>=0;bit--){const width=pattern&(1<<bit)?3:1;if(bit%2===0)bars.push('M'+offset+' 0h'+width+'v34h-'+width+'z');offset+=width}
   offset++
  }
- return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+(offset+10)+' 34" role="img" aria-label="'+code+'">'+bars.join('')+'</svg>'
+ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+(offset+10)+' 34" role="img" aria-label="'+code+'"><path d="'+bars.join('')+'"/></svg>'
 }
 function printLabels(items){
- const popup=window.open('','_blank')
- if(!popup)return toast('Permite ventanas emergentes para imprimir.')
- popup.opener=null
- popup.document.write('<!doctype html><meta charset="utf-8"><title>Etiquetas Tu Encarguito</title><style>body{font:12px system-ui;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}article{break-inside:avoid;border:1px solid #ddd;padding:8px;text-align:center}svg{display:block;width:100%;height:35px;margin:4px 0}b{display:block}</style>'+items.map(item=>'<article><b>'+esc(item.n)+'</b>'+labelBars(codeOf(item))+codeOf(item)+'</article>').join(''))
- popup.document.close();popup.focus();popup.print()
+ if(!items.length)return toast('No hay artículos para imprimir.')
+ const label=item=>'<article><b>'+esc(item.n)+'</b>'+labelBars(codeOf(item))+codeOf(item)+'</article>'
+ modal('Etiquetas','<div id="labelActions"><button type="button" class="dashghost" data-action="close">← Volver al inventario</button><button class="dashcta" id="printAll" type="button">Imprimir ('+items.length+')</button></div><div id="labelPages"><button type="button" class="dashghost" id="prevLabel">Anterior</button><span id="labelRange" aria-live="polite"></span><button type="button" class="dashghost" id="nextLabel">Siguiente</button></div><div class="labelSheet" id="labelPreview"></div>')
+ let page=0
+ const size=12
+ function showPage(){
+  const start=page*size,end=Math.min(start+size,items.length)
+  $('labelPreview').innerHTML=items.slice(start,end).map(label).join('')
+  $('labelPages').hidden=items.length<=size
+  $('labelRange').textContent=(start+1)+'–'+end+' de '+items.length
+  $('prevLabel').disabled=page===0
+  $('nextLabel').disabled=end===items.length
+  dlg.scrollTop=0
+ }
+ $('prevLabel').onclick=()=>{if(page){page--;showPage()}}
+ $('nextLabel').onclick=()=>{if((page+1)*size<items.length){page++;showPage()}}
+ showPage()
+ $('printAll').onclick=()=>{
+  const paper=document.createElement('div')
+  paper.className='labelSheet';paper.id='labelPaper'
+  paper.innerHTML=items.map(label).join('')
+  document.body.append(paper)
+  const cleanup=()=>paper.remove()
+  window.addEventListener('afterprint',cleanup,{once:true})
+  dlg.addEventListener('close',cleanup,{once:true})
+  try{window.print()}catch{cleanup();toast('No se pudo abrir la impresión.')}
+ }
 }
-
-
 async function storeSettingsPage(){
  $('dashcontent').innerHTML='<section class="dsection">Cargando configuración…</section>'
  try{
-  const {profile,zelle}=await api('shop/store-profile')
+  const {profile,zelle,baseOrigin}=await api('shop/store-profile')
   if(section!=='store-settings')return
   const field=(key,label,value,attrs='')=>'<label>'+label+'<input name="'+key+'" value="'+esc(value)+'" '+attrs+'></label>'
   $('dashcontent').innerHTML='<section class="dsection"><form id="storeProfileForm" class="form-grid"><h2 class="full">Datos del negocio</h2>'+
@@ -218,9 +420,12 @@ async function storeSettingsPage(){
    field('phone','Teléfono',profile.phone,'type="tel" maxlength="36"')+
    field('email','Correo de contacto',profile.email,'type="email" maxlength="180"')+
    field('address','Dirección comercial',profile.address,'maxlength="250"')+
-   '<p class="full">Estos datos aparecen en los nuevos comprobantes comerciales.</p><h2 class="full">Pago por Zelle</h2>'+
+   '<p class="full">Estos datos aparecen en los nuevos comprobantes comerciales.</p><h2 class="full">Pagos y delivery</h2>'+
+   field('ves','Datos públicos para Pago móvil o transferencia en Bs.',profile.deliverySettings?.ves||'','maxlength="240"')+
+   '<section class="full"><h3>Salida del delivery</h3><p>Marca el local en el mapa y guarda la configuración.</p><input name="origin" type="hidden"><div class="pinBox" id="originMap"></div></section>'+
    field('zelle','Nombre y correo o teléfono de Zelle',zelle,'maxlength="180"')+
    '<p class="full">El cliente verá estos datos al elegir Zelle.</p><button class="dashcta full" type="submit">Guardar configuración</button><p id="profileStatus" class="full" role="status"></p></form></section>'
+  pinMap($('originMap'),profile.deliverySettings?.origin||baseOrigin,null,p=>$('storeProfileForm').elements.origin.value=JSON.stringify(p))
   $('storeProfileForm').onsubmit=async event=>{
    event.preventDefault()
    const submit=event.submitter,form=event.currentTarget,status=$('profileStatus')

@@ -32,34 +32,36 @@ const pushMessages={
  conversation:{title:'Tienes una nueva conversación',body:'Abre Mensajes para responder.',target:'/admin#chat'},
  message:{title:'Tienes un nuevo mensaje',body:'Abre Mensajes para responder.',target:'/admin#chat'},
  order:{title:'Tienes una nueva orden',body:'Revisa el pedido en el administrador.',target:'/admin#web-orders'},
- task:{title:'Tienes una nueva tarea',body:'Abre Tareas del equipo para verla.',target:'/admin#tasks'},
- test:{title:'Notificaciones de Tu Encarguito',body:'Tu dispositivo ya puede recibir avisos.',target:'/admin'}
+ task:{title:'Tienes una tarea nueva',body:'Abre Mis tareas para ver la asignación.',target:'/admin#tasks'},
+ activation:{title:'Tu Encarguito',body:'Activaste las notificaciones de Tu Encarguito.',target:'/admin#avisos'},
+ test:{title:'Prueba de Tu Encarguito',body:'Los avisos del chat llegan a este dispositivo.',target:'/admin#avisos'}
 }
 async function sendAdminPush(env,kind,onlyEmail='',onlyEndpoint=''){
  const owners=ownEmails(env)
  const {results}=await env.DB.prepare("SELECT d.email,d.subscription,d.endpoint,s.role FROM admin_push_devices d LEFT JOIN staff s ON s.email=d.email WHERE (?='' OR d.email=?) AND (?='' OR d.endpoint=?) ORDER BY d.updated DESC LIMIT 60").bind(onlyEmail,onlyEmail,onlyEndpoint,onlyEndpoint).all()
- const devices=results.filter(d=>owners.includes(d.email)||kind!=='order'&&d.role==='manager'||['task','test'].includes(kind)&&d.role==='cashier')
- return sendWebPush(env,devices,pushMessages[kind],device=>env.DB.prepare('DELETE FROM admin_push_devices WHERE endpoint=? AND email=?').bind(device.endpoint,device.email).run(),kind==='order'?3600:600)
+ const devices=results.filter(d=>owners.includes(d.email)||(kind!=='order'&&d.role==='manager')||(['activation','test','task'].includes(kind)&&d.role==='cashier'))
+ return sendWebPushDevices(env,devices,pushMessages[kind],kind==='order'?3600:600,device=>
+  env.DB.prepare('DELETE FROM admin_push_devices WHERE endpoint=? AND email=?').bind(device.endpoint,device.email).run())
 }
-async function sendWebPush(env,devices,notice,remove,ttl){
+async function sendWebPushDevices(env,devices,payload,ttl,onExpired){
  if(!devices.length)return 0
  const key=await pushKeys(env)
  if(!key)return 0
  const [iv,cipher]=key.sealed_key.split('.')
  const privateKey=new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:pushDecoding(iv)},await pushSealKey(env.AUTH_PEPPER),pushDecoding(cipher)))
  const vapid={subject:'https://www.tuencargito.com/',publicKey:key.public_key,privateKey}
- const message={data:JSON.stringify(notice),options:{ttl,urgency:'high'}}
+ const message={data:JSON.stringify(payload),options:{ttl,urgency:'high'}}
  const resultsSent=await Promise.allSettled(devices.map(async device=>{
   const subscription=JSON.parse(device.subscription)
   if(!validSubscription(subscription)||subscription.endpoint!==device.endpoint)return false
   const data=await buildPushPayload(message,subscription,vapid)
   const response=await fetch(device.endpoint,{...data,redirect:'error',signal:AbortSignal.timeout(6000)})
-  if(response.status===404||response.status===410)await remove(device)
+  if(response.status===404||response.status===410)await onExpired(device)
   return response.ok
  }))
  return resultsSent.filter(r=>r.status==='fulfilled'&&r.value).length
 }
-function queueAdminPush(ctx,env,kind,email=''){
+function queueAdminPush(ctx,env,kind,email){
  const task=sendAdminPush(env,kind,email).catch(()=>console.warn('No se pudo completar el envío de un aviso push.'))
  if(ctx?.waitUntil)ctx.waitUntil(task)
 }
@@ -83,7 +85,7 @@ async function adminPushRoute(request,env,url,role,email){
  }
  if(url.pathname==='/api/admin-push/test'){
   if(!await rateLimit(request,env,'push-test',email))return fail('Espera antes de enviar otra prueba.',429)
-  const sent=await sendAdminPush(env,'test',email,data.endpoint)
+  const sent=await sendAdminPush(env,data.activation===true?'activation':'test',email,data.endpoint)
   return sent?json({sent}):fail('El servicio de avisos no aceptó la prueba. Verifica el permiso y vuelve a activar las notificaciones.',502)
  }
  return fail('No encontrado.',404)

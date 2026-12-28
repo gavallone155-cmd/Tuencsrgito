@@ -1,43 +1,81 @@
-let pushDeviceActive=false
+let pushDeviceActive=false,chatNoticeTimer
+function showChatNotice(message){
+ let notice=$('chatNotice')
+ if(!notice){
+  notice=document.createElement('aside')
+  notice.id='chatNotice'
+  notice.className='chat-notice'
+  notice.innerHTML='<span role="status"></span><button type="button" data-action="dashnav" data-id="chat">Ver mensajes</button>'
+  document.body.append(notice)
+ }
+ clearTimeout(chatNoticeTimer)
+ notice.hidden=false
+ notice.querySelector('span').textContent=message
+ chatNoticeTimer=setTimeout(()=>{notice.hidden=true},6500)
+}
 function installAdminNotifications(side){
  if(!['owner','manager','cashier'].includes(role))return
  const area=document.createElement('section')
  area.className='push-controls'
- area.innerHTML='<button type="button" id="pushOptIn">Activar notificaciones</button><button type="button" id="pushTest" hidden>Enviar prueba</button><button type="button" id="pushOff" hidden>Desactivar avisos</button><button type="button" data-action="share-admin">Compartir e instalar</button><small id="pushStatus" aria-live="polite"></small>'
+ area.id='avisos'
+ area.setAttribute('aria-label','Avisos del chat')
+ area.innerHTML='<div class="push-title"><b>Notificaciones de este dispositivo</b><span id="chatPending" aria-live="polite"></span></div>'+
+  '<div class="push-actions"><button type="button" id="pushOptIn">Activar notificaciones</button><button type="button" data-action="share-admin">Compartir o instalar Admin</button><button type="button" id="pushPreview">Probar en esta página</button>'+
+  '<button type="button" id="pushTest" hidden>Enviar prueba al dispositivo</button><button type="button" id="pushOff" hidden>Desactivar avisos</button></div>'+
+  '<small id="pushStatus" aria-live="polite"></small>'
  side.append(area)
  const opt=$('pushOptIn'),status=$('pushStatus'),test=$('pushTest'),off=$('pushOff')
+ $('pushPreview').onclick=()=>showChatNotice('Prueba del chat: así verás un aviso en el administrador.')
  function refresh(active){
   pushDeviceActive=active
   opt.hidden=active;test.hidden=!active;off.hidden=!active
-  status.textContent=active?'Avisos activos en este dispositivo.':''
+  status.textContent=active?'Notificaciones del dispositivo activas.':'Los mensajes nuevos aparecen aquí mientras el administrador esté abierto.'
  }
- if(!('Notification' in window)||!('PushManager' in window)||!navigator.serviceWorker){
-  opt.disabled=true
-  status.textContent=/iPhone|iPad/.test(navigator.userAgent)?'En Safari, agrega Administración a la pantalla de inicio y ábrela desde su icono.':'Este navegador no admite avisos con la página cerrada.'
+ const appleMobile=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
+ const standalone=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches
+ if(appleMobile&&!standalone){
+  const steps='En Safari toca Compartir → Agregar a pantalla de inicio. Abre Encarguito Admin, entra y toca Activar notificaciones.'
+  status.textContent='Los avisos en pantalla ya están disponibles. Para recibirlos con la app cerrada, agrega el administrador a la pantalla de inicio.'
+  opt.onclick=()=>modal('Activar los avisos en el iPhone','<p>'+steps+'</p>'+button('close','','Entendido','dashcta'))
   return
  }
- const ready=navigator.serviceWorker.register('/admin-sw.js').then(()=>navigator.serviceWorker.ready)
- ready.then(async registration=>{
-  const current=await registration.pushManager.getSubscription()
-  if(current&&Notification.permission==='granted'&&!read('pushAdminDisabled',false)){
-   await api('admin-push/subscribe',current.toJSON())
+ if(!('Notification' in window)||!('PushManager' in window)||!navigator.serviceWorker){
+  status.textContent='Los avisos en pantalla ya están disponibles. Este navegador no admite avisos con el administrador cerrado.'
+  opt.onclick=()=>showChatNotice('Puedes recibir avisos en pantalla mientras el administrador esté abierto.')
+  return
+ }
+ let registration,publicKey,currentDevice
+ opt.disabled=true
+ status.textContent='Preparando avisos…'
+ const ready=Promise.all([navigator.serviceWorker.register('/admin-sw.js').then(()=>navigator.serviceWorker.ready),api('admin-push/key')]).then(async ([worker,keys])=>{
+  registration=worker
+  publicKey=Uint8Array.from(atob(keys.publicKey.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0))
+  currentDevice=await worker.pushManager.getSubscription()
+  opt.disabled=false
+  status.textContent='Activa los avisos para recibirlos también con el administrador cerrado.'
+  if(currentDevice&&Notification.permission==='granted'&&!read('adminPushDisabled',false)){
+   await api('admin-push/subscribe',currentDevice.toJSON())
    refresh(true)
   }
- }).catch(()=>{status.textContent='No se pudieron preparar las notificaciones.'})
+  return worker
+ })
+ ready.catch(()=>{status.textContent='No se pudieron preparar las notificaciones. Vuelve a cargar el administrador.'})
  opt.onclick=async()=>{
+  if(!registration||!publicKey)return
   opt.disabled=true
   try{
-   if(await Notification.requestPermission()!=='granted'){
-    status.textContent='Permite las notificaciones de Tu Encarguito en los ajustes del dispositivo.'
-    return
-   }
-   const [registration,keys]=await Promise.all([ready,api('admin-push/key')])
-   const publicKey=Uint8Array.from(atob(keys.publicKey.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0))
-   const subscription=(await registration.pushManager.getSubscription())||await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:publicKey})
+   const subscription=currentDevice||await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:publicKey})
    await api('admin-push/subscribe',subscription.toJSON())
-   save('pushAdminDisabled',false)
+   currentDevice=subscription
+   save('adminPushDisabled',false)
    refresh(true)
-  }catch(error){status.textContent=error.message||'No se pudieron activar los avisos.'}
+   try{
+    await api('admin-push/test',{endpoint:subscription.endpoint,activation:true})
+    status.textContent='Se envió «Activaste las notificaciones de Tu Encarguito». Revisa el aviso del dispositivo.'
+   }catch{status.textContent='Avisos registrados. Usa Enviar prueba para verificar la recepción.'}
+  }catch(error){
+   status.textContent=Notification.permission==='denied'?'Activa las notificaciones en los ajustes del dispositivo.':error.message||'No se pudieron activar los avisos.'
+  }
   finally{opt.disabled=false}
  }
  test.onclick=async()=>{
@@ -55,7 +93,7 @@ function installAdminNotifications(side){
   try{
    const device=await (await ready).pushManager.getSubscription()
    if(device)await api('admin-push/unsubscribe',{endpoint:device.endpoint})
-   save('pushAdminDisabled',true)
+   save('adminPushDisabled',true)
    refresh(false)
   }catch(error){status.textContent=error.message}
   finally{off.disabled=false}
@@ -64,7 +102,7 @@ function installAdminNotifications(side){
 
 window.addEventListener('hashchange',()=>{
  if(!admin||!$('sidebar'))return
- if(location.hash==='#tasks')switchDash('tasks')
+ if(location.hash==='#avisos'&&owner){switchDash('store-settings');$('avisos')?.scrollIntoView({block:'start'})}
  if(location.hash==='#chat'&&role!=='cashier')switchDash('chat')
  if(location.hash==='#web-orders'&&role==='owner')switchDash('web-orders')
 })

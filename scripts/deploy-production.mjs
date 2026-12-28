@@ -42,11 +42,47 @@ if (!database?.id || settings.bindings.some(binding => ![...retainedTypes, 'asse
 const schema = await request(`/d1/database/${database.id}/query`, {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ sql: 'SELECT p.barcode,s.correction_rev,a.must_change FROM products p CROSS JOIN sales s CROSS JOIN auth_accounts a CROSS JOIN shop_settings CROSS JOIN shop_orders CROSS JOIN shop_customers CROSS JOIN shop_sessions CROSS JOIN admin_push_keys CROSS JOIN admin_push_devices CROSS JOIN wallet_entries CROSS JOIN shop_promotions CROSS JOIN staff_tasks CROSS JOIN customer_offer_devices CROSS JOIN sale_correction_log LIMIT 0' }),
+  body: JSON.stringify({ sql: 'SELECT p.barcode FROM products p CROSS JOIN shop_settings CROSS JOIN shop_orders CROSS JOIN shop_customers CROSS JOIN shop_sessions CROSS JOIN admin_push_keys CROSS JOIN admin_push_devices LIMIT 0' }),
 });
 if (!schema.every(statement => statement.success)) {
-  throw new Error('Aplica las migraciones 0007, 0008 y 0009 de la tienda antes de publicar.');
+  throw new Error('Aplica las migraciones 0007 y 0008 de la tienda antes de publicar.');
 }
+
+await request(`/d1/database/${database.id}/query`, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ sql: [await readFile('drizzle/0009_access_recovery.sql', 'utf8'), await readFile('drizzle/0010_customer_chat_push.sql', 'utf8'), await readFile('drizzle/0011_inventory_tools.sql', 'utf8'), await readFile('drizzle/0012_catalog_version.sql', 'utf8'), await readFile('drizzle/0013_employee_payments.sql', 'utf8')].join('\n') }),
+});
+
+const d1 = `/d1/database/${database.id}/query`;
+const runD1 = body => request(d1, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+});
+
+const [migration] = await runD1({ sql: "SELECT name FROM sqlite_master WHERE name='sale_payment_allocations'" });
+if (!migration.results.length) {
+  const sql = await readFile('drizzle/0014_promotions_wallet_ops.sql', 'utf8');
+  const batch = [];
+  let lines = [];
+  let trigger = false;
+  for (const line of sql.trim().split('\n')) {
+    if (line.startsWith('CREATE TRIGGER')) trigger = true;
+    lines.push(line);
+    if (trigger ? line === 'END;' : line.endsWith(';')) {
+      batch.push({ sql: lines.join('\n').trim() });
+      lines = [];
+      trigger = false;
+    }
+  }
+  if (lines.length) throw new Error('La migración 0014 tiene una sentencia incompleta.');
+  const applied = await runD1({ batch });
+  if (applied.length !== batch.length || applied.some(statement => !statement.success)) {
+    throw new Error('Cloudflare no completó la migración 0014.');
+  }
+}
+await runD1({ sql: 'SELECT must_change, o.wallet_cents FROM auth_accounts CROSS JOIN shop_orders o CROSS JOIN sale_payment_allocations LIMIT 0' });
 
 const manifest = {};
 const filesByHash = new Map();

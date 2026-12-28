@@ -1,6 +1,16 @@
+function shopPin(p){
+ return p&&Number.isFinite(p.lat)&&Number.isFinite(p.lng)&&Math.abs(p.lat)<=85&&Math.abs(p.lng)<=180?{lat:p.lat,lng:p.lng}:null
+}
+function deliveryPrice(origin,dest){
+ if(!origin||!dest)return null
+ const r=Math.PI/180, a=Math.sin((dest.lat-origin.lat)*r/2)**2+Math.cos(origin.lat*r)*Math.cos(dest.lat*r)*Math.sin((dest.lng-origin.lng)*r/2)**2
+ const km=12742*Math.asin(Math.sqrt(Math.min(1,a)))
+ return {km:+km.toFixed(2),fee:Math.max(150,Math.round(55*km))}
+}
 const shopCookie=(token,age)=>'__Host-encarguito-shop='+token+'; Path=/; Max-Age='+age+'; Secure; HttpOnly; SameSite=Lax'
 const shopEmail=value=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value)&&value.length<=180
 const shopName=value=>typeof value==='string'&&value.trim().length>0&&value.trim().length<=70
+const baseOrigin={lat:9.2925082,lng:-70.6199854}
 const storeDefaults={tradeName:'Tu Encarguito USA',legalName:'',rif:'',address:'C.C. Lameda, local 10 · Valera, Trujillo',phone:'+58 412-5102502',email:''}
 const storeFieldLengths={tradeName:120,legalName:180,rif:20,address:250,phone:36,email:180}
 async function storeProfile(db){
@@ -22,15 +32,16 @@ function shopProof(value){
 
 async function commerceRoute(request,env,url,staff,ctx){
  const path=url.pathname.slice('/api/shop/'.length),db=env.DB
- if(request.method==='GET'&&path==='config')return json({delivery:await deliveryFee(db),zelle:(await db.prepare("SELECT value FROM shop_settings WHERE key='zelle'").first())?.value??env.STORE_ZELLE??''})
+ if(request.method==='GET'&&path==='quote')return json(await bcvQuote()||{})
+ if(request.method==='GET'&&path==='config')return json({origin:baseOrigin,...(await storeProfile(db)).deliverySettings,zelle:(await db.prepare("SELECT value FROM shop_settings WHERE key='zelle'").first())?.value??env.STORE_ZELLE??''})
  if(request.method==='GET'&&path==='store-profile'){
   if(!staff.owner)return fail('Acceso restringido.',403)
   const zelle=(await db.prepare("SELECT value FROM shop_settings WHERE key='zelle'").first())?.value??env.STORE_ZELLE??''
-  return json({profile:await storeProfile(db),zelle})
+  return json({profile:await storeProfile(db),baseOrigin,zelle})
  }
  if(request.method==='GET'&&path==='review'){
   if(!staff.owner)return fail('Solo administración puede revisar pagos.',403)
-  return json((await db.prepare('SELECT id,created,email,name,method,status,total_cents,delivery,address,shipping_cents,discount_cents,wallet_cents,promo_code,items,proof IS NOT NULL AS has_proof FROM shop_orders ORDER BY created DESC LIMIT 200').all()).results)
+  return json((await db.prepare('SELECT id,created,email,name,method,CASE WHEN EXISTS (SELECT 1 FROM sale_changes c WHERE c.sale_id=shop_orders.id AND c.action=\'void\') THEN \'cancelled\' ELSE status END AS status,total_cents,items,proof IS NOT NULL AS has_proof,EXISTS (SELECT 1 FROM receipts r WHERE r.sale_id=shop_orders.id) AS has_sale FROM shop_orders ORDER BY created DESC LIMIT 200').all()).results)
  }
  if(request.method==='GET'&&path==='proof'){
   if(!staff.owner)return fail('Acceso restringido.',403)
@@ -41,7 +52,7 @@ async function commerceRoute(request,env,url,staff,ctx){
  const token=request.headers.get('cookie')?.match(/(?:^|;\s*)__Host-encarguito-shop=([a-f0-9]{64})(?:;|$)/)?.[1]
  const customer=token?await db.prepare('SELECT c.email,c.first_name,c.last_name FROM shop_sessions s JOIN shop_customers c ON c.email=s.email WHERE s.token_hash=? AND s.expires>?').bind(await sha(token),Date.now()).first()??null:null
  if(request.method==='GET'&&path==='account'){
-  const orders=customer?(await db.prepare('SELECT id,created,method,status,total_cents,delivery,shipping_cents,discount_cents,wallet_cents,promo_code,items FROM shop_orders WHERE customer_account=? ORDER BY created DESC LIMIT 50').bind(customer.email).all()).results:[]
+  const orders=customer?(await db.prepare('SELECT id,created,method,CASE WHEN EXISTS (SELECT 1 FROM sale_changes c WHERE c.sale_id=shop_orders.id AND c.action=\'void\') THEN \'cancelled\' ELSE status END AS status,total_cents,items FROM shop_orders WHERE customer_account=? ORDER BY created DESC LIMIT 50').bind(customer.email).all()).results:[]
   return json({customer,orders,balance:await walletBalance(db,customer?.email)})
  }
  if(request.method!=='POST'||request.headers.get('origin')!==url.origin||request.headers.get('content-type')!=='application/json')return fail('Acceso restringido.',403)
@@ -61,7 +72,14 @@ async function commerceRoute(request,env,url,staff,ctx){
  if(!a||typeof a!=='object')return fail()
  if(path==='store-profile'){
   if(!staff.owner)return fail('Acceso restringido.',403)
-  const profile={}
+  const profile={deliverySettings:(await storeProfile(db)).deliverySettings||{}}
+  if(a.origin){
+   let point
+   try{point=shopPin(JSON.parse(a.origin))}catch{}
+   if(!point)return fail('Marca la ubicación correcta de la tienda.')
+   profile.deliverySettings.origin=point
+  }
+  if(typeof a.ves==='string')profile.deliverySettings.ves=a.ves.trim().slice(0,240)
   for(const [field,limit] of Object.entries(storeFieldLengths)){
    if(typeof a[field]!=='string'||a[field].trim().length>limit)return fail('Revisa los datos de la tienda.')
    profile[field]=a[field].trim()
@@ -92,6 +110,7 @@ async function commerceRoute(request,env,url,staff,ctx){
  if(path==='review'){
   if(!staff.owner)return fail('Solo administración puede revisar pagos.',403)
   if(!['confirmed','rejected'].includes(a.status))return fail()
+  if(a.status==='confirmed')return confirmWebSale(db,a,staff.email)
   const result=await db.prepare('UPDATE shop_orders SET status=?,reviewed_by=?,reviewed_at=? WHERE id=? AND status=\'pending\'').bind(a.status,staff.email,new Date().toISOString(),String(a.id||'')).run()
   return result.meta.changes?json({ok:true}):fail('El pedido ya fue revisado o no existe.',409)
  }
@@ -116,25 +135,50 @@ async function commerceRoute(request,env,url,staff,ctx){
   await db.batch([db.prepare('DELETE FROM shop_sessions WHERE expires<=?').bind(Date.now()),db.prepare('INSERT INTO shop_sessions VALUES(?,?,?)').bind(await sha(session),email,Date.now()+age*1000)])
   return Response.json({ok:true},{headers:{'set-cookie':shopCookie(session,age),'cache-control':'no-store'}})
  }
- if(!['order','quote'].includes(path))return fail('No encontrado.',404)
- const order=await quoteShop(db,a,customer)
- if(order.error)return fail(order.error,409)
- if(path==='quote')return json(order)
- if(!await rateLimit(request,env,'shop-order'))return fail('Espera 15 minutos y vuelve a intentar.',429)
+ const preview=path==='checkout-summary'
+ if(path!=='order'&&!preview)return fail('No encontrado.',404)
+ if(!preview&&!await rateLimit(request,env,'shop-order'))return fail('Espera 15 minutos y vuelve a intentar.',429)
  const email=customer?.email||normalizedEmail(a.email),name=customer?customer.first_name+' '+customer.last_name:typeof a.name==='string'?a.name.trim():''
- if(!shopEmail(email)||!name||name.length>141||!['store','zelle'].includes(a.method)||!operationsId(a.id))return fail('Completa los datos del pedido.')
- const address=order.delivery==='delivery'&&typeof a.address==='string'?a.address.trim():''
- if(order.delivery==='delivery'&&(!address||address.length>300))return fail('Indica una dirección de envío en Valera.')
- if(order.delivery==='delivery'&&order.due>0&&a.method!=='zelle')return fail('Paga el saldo del envío por Zelle o billetera.')
- const method=order.due===0?'store':a.method
- const proof=method==='zelle'?shopProof(a.proof):null
- if(method==='zelle'&&!proof)return fail('Adjunta una captura JPG, PNG o WebP de menos de 700 KB.')
- if(order.total!==a.total||(a.due!==undefined&&a.due!==order.due))return fail('El importe cambió. Actualiza el resumen antes de enviar.',409)
+ if(!Array.isArray(a.lines)||!a.lines.length||a.lines.length>18)return fail('Revisa los productos de tu bolsa.')
+ if(!preview&&(!shopEmail(email)||!name||name.length>141||!['store','zelle','mobile','transferBs','wallet'].includes(a.method)||!/^[0-9a-f-]{36}$/.test(a.id)))return fail('Completa los datos del pedido.')
+ const items=await inventory(db),seen=new Set(),lines=[]
+ for(const line of a.lines){
+  const item=items.get(line?.id),qty=line?.q
+  if(!item||seen.has(item.id)||!Number.isInteger(qty)||qty<1||qty>99||item.stock!==null&&qty>item.stock)return fail('Revisa la disponibilidad y las cantidades.',409)
+  seen.add(item.id)
+  lines.push({id:item.id,name:item.n,q:qty,cents:Math.round((item.promo??item.p)*100)})
+ }
+ // Store the immutable checkout details alongside the first order line, including legacy-compatible payment metadata.
+ const checkout={method:a.method}
+ if(a.delivery){
+  const point=shopPin(a.delivery),phone=String(a.delivery.phone||'').trim(),address=String(a.delivery.address||'').trim()
+  if(!point||!preview&&(!/^\+?[0-9 ().-]{7,30}$/.test(phone)||phone.replace(/\D/g,'').length<7||address.length<5||address.length>300))return fail('Completa ubicación, dirección y teléfono del delivery.')
+  const origin=(await storeProfile(db)).deliverySettings?.origin||baseOrigin
+  const quote=deliveryPrice(origin,point)
+  if(!quote&&a.method!=='store')return fail('Espera a que la tienda confirme el costo de envío antes de pagar.')
+  checkout.shipping={...point,phone,address,origin,fee:quote?.fee??null,km:quote?.km??null}
+ }
+ const subtotal=lines.reduce((sum,line)=>sum+line.cents*line.q,0)
+ const credits=await checkoutCredits(db,a,customer,subtotal,checkout.shipping?.fee||0)
+ if(credits.error)return fail(credits.error,409)
+ const {total,discount,wallet,due,code,delivery}=credits
+ if(preview)return json(credits)
+ const adjusted=Boolean(code||a.wallet)
+ if(total!==a.total||(adjusted&&due!==a.due))return fail('Cambió el precio o el saldo. Actualiza el resumen del pedido.',409)
+ if(a.method==='wallet'&&(!adjusted||due!==0))return fail('Todavía queda un monto por pagar.',409)
+ if(adjusted&&due===0)checkout.method=wallet?'wallet':'complimentary'
+ const proof=due>0&&a.method!=='store'?shopProof(a.proof):null
+ if(due>0&&a.method!=='store'&&!proof)return fail('Adjunta una captura JPG, PNG o WebP de menos de 700 KB.')
+ if(adjusted)Object.assign(checkout,{discount,wallet,due,code})
+ lines[0].checkout=checkout
  let result
  try{
-  result=await db.prepare("INSERT OR IGNORE INTO shop_orders (id,created,email,name,customer_account,method,status,total_cents,items,proof,proof_type,delivery,address,shipping_cents,discount_cents,promo_code,wallet_cents) VALUES(?,?,?,?,?,?,'pending',?,?,?,?,?,?,?,?,?,?)").bind(a.id,new Date().toISOString(),email,name,customer?.email||null,method,order.total,JSON.stringify(order.lines),proof?.data||null,proof?.type||null,order.delivery,address,order.shipping,order.discount,order.code,order.wallet).run()
- }catch{return fail('Cambió el saldo de la billetera o la promoción. Revisa el resumen.',409)}
+  result=await db.prepare("INSERT OR IGNORE INTO shop_orders(id,created,email,name,customer_account,method,status,total_cents,items,proof,proof_type,delivery,shipping_cents,discount_cents,promo_code,wallet_cents) VALUES(?,?,?,?,?,?,'pending',?,?,?,?,?,?,?,?,?)").bind(a.id,new Date().toISOString(),email,name,customer?.email||null,checkout.method==='zelle'?'zelle':'store',total,JSON.stringify(lines),proof?.data||null,proof?.type||null,delivery,credits.shipping,discount,code,wallet).run()
+ }catch(error){
+  if(!/wallet_balance|promotion_unavailable/.test(error.message))throw error
+  return fail('El saldo o el cupón cambiaron. Actualiza el resumen.',409)
+ }
  if(!result.meta.changes)return fail('Este pedido ya fue enviado. Conserva su referencia '+a.id.slice(0,8).toUpperCase()+'.',409)
  queueAdminPush(ctx,env,'order')
- return json({id:a.id,total:order.total,due:order.due,status:'pending'},201)
+ return json({id:a.id,total,wallet,due,status:'pending'},201)
 }
