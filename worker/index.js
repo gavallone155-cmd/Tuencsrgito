@@ -73,13 +73,12 @@ const shopStop=new Set(shopWords('yo mira oye disculpa buenas epa hola holaa bue
 function assistantQuery(text){
  return [...new Set(shopWords(text).filter(x=>!shopStop.has(x)))].slice(0,12)
 }
+const isShopGreeting=text=>/^(?:hola+|epa|buenas|buenos|dia|dias|tardes|noches|chamo|chama|que tal|como estas|saludos|pana|de nuevo|hay alguien|tu encarguito|ai| )+$/.test(shopWords(text).join(' '))
 async function shopAssistant(text,history,db){
  const q=shopWords(text).join(' ')
  const say=body=>({agent:3,body})
  const hand=reason=>({agent:4,body:reason+' Dejé tu consulta en la bandeja de una especialista. Te responderá por aquí en cuanto esté disponible.'})
- const greeting='¡Epa! Soy Tu Encarguito AI, el asistente virtual de la tienda. ¿Qué andas buscando? Dime la marca, el modelo o la talla y te ayudo.'
  if(/\b(especialistas?|persona|humano|humana|asesor|asesora|trabajadora|vendedor|vendedora|encargada|daniela|agente|equipo|reclamo|devolucion|reembolso|problema|queja|reclamar|comprobante|pague|pedido|pedidos|transferi|pago|pagos|hablar con alguien|atencion personal|no entiendo|no me sirve)\b/.test(q))return hand('¡Dale!')
- if(/^(hola+|epa|buenas|buenos|dias|tardes|noches|chamo|chama|que tal|como estas|saludos|pana| )+$/.test(q))return say(greeting)
  if(/^(gracias|muchas gracias|listo|ok|chevere|fino|perfecto|mil gracias|gracias vale)$/.test(q))return say('¡A la orden! Si te hace falta algo más, aquí estoy. 😊')
  if(/\b(direccion|ubicacion|ubicados|quedan ubicados|donde estan|donde queda la tienda|retirar|retiro)\b/.test(q))return say('Estamos en el C.C. Lameda, local 10, en Valera, Trujillo. Puedes elegir retiro en tienda al comprar.')
  if(/\b(delivery|domicilio)\b/.test(q))return say('¡Claro! En tu bolsa elige delivery a domicilio y marca tu ubicación para revisar el costo antes de confirmar. Si necesitas ayuda, toca «Hablar con una especialista».')
@@ -351,13 +350,17 @@ const storeHandler={async fetch(request,env,ctx){
   const history=agent||newThread?[]:await rows('SELECT id,agent,body,ts FROM messages WHERE thread=? ORDER BY id DESC LIMIT 8',t.id)
   const takeover=agent||newThread?null:await db.prepare('SELECT agent,ts FROM messages WHERE thread=? AND agent IN (1,2,4) ORDER BY id DESC LIMIT 1').bind(t.id).first()
   let answer=null
-  if(!agent&&(!takeover||takeover.agent!==4&&now-takeover.ts>86400000&&history[0]?.agent!==0)){
+  const withStaff=!!takeover&&(takeover.agent===4||now-takeover.ts<=86400000||history[0]?.agent===0)
+  if(!agent&&isShopGreeting(a.body)){
+   answer={agent:3,body:'¡Hola, hola! 👋 Te saluda Tu Encarguito AI. '+(withStaff?'Tu conversación sigue con el equipo. Cuéntame, ¿en qué te podemos ayudar?':'¿Cómo estás? Cuéntame, ¿qué andas buscando hoy?')}
+  }else if(!agent&&!withStaff){
    try{answer=await shopAssistant(a.body.trim(),history.filter(m=>now-m.ts<1800000),db)}catch{answer={agent:4,body:'No pude consultar el catálogo. Dejé tu pregunta para una especialista.'}}
   }
   batch.push(db.prepare('INSERT INTO messages (thread,agent,body,ts) VALUES(?,?,?,?)').bind(t.id,agent?(owner?1:2):0,a.body.trim(),now))
   // If a staff reply arrived while searching, leave the new question for staff.
   if(answer)batch.push(db.prepare('INSERT INTO messages(thread,agent,body,ts) SELECT ?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM messages WHERE thread=? AND id>? AND agent IN (1,2,4))').bind(t.id,answer.agent,answer.body,now,t.id,history[0]?.id||0))
-  batch.push(db.prepare('UPDATE threads SET pending=CASE WHEN (SELECT agent FROM messages WHERE thread=? ORDER BY id DESC LIMIT 1) IN (0,4) THEN 1 ELSE 0 END,updated=? WHERE id=?').bind(t.id,now,t.id))
+  if(withStaff)batch.push(db.prepare('UPDATE threads SET pending=1,updated=? WHERE id=?').bind(now,t.id))
+  else batch.push(db.prepare('UPDATE threads SET pending=CASE WHEN (SELECT agent FROM messages WHERE thread=? ORDER BY id DESC LIMIT 1) IN (0,4) THEN 1 ELSE 0 END,updated=? WHERE id=?').bind(t.id,now,t.id))
   await db.batch(batch)
   if(agent)queueCustomerReply(ctx,env,t.secret)
   else if(newThread||answer?.agent!==3||(await db.prepare('SELECT pending FROM threads WHERE id=?').bind(t.id).first()).pending)queueAdminPush(ctx,env,newThread?'conversation':'message')
