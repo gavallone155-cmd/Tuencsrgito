@@ -1257,7 +1257,7 @@ async function checkInbox(){
  const list=await api('inbox')
  if(!Array.isArray(list))return
  if(previousInbox&&list.some(t=>t.pending&&previousInbox.get(t.id)!==t.updated)){
-  showChatNotice('Tienes un nuevo mensaje en el chat de Tu Encarguito.')
+  showChatNotice(list.some(t=>t.lastAgent===5&&t.pending&&previousInbox.get(t.id)!==t.updated)?'Un cliente quiere hablar contigo. Abre Mensajes para atenderlo.':'Tienes un nuevo mensaje en el chat de Tu Encarguito.')
   if(!pushDeviceActive)playNotice()
  }
  previousInbox=new Map(list.map(t=>[t.id,t.updated]))
@@ -1267,7 +1267,7 @@ async function checkInbox(){
  $('inbox').textContent='Mensajes'+(n?' ('+n+')':'');const sb=$('sidebar')?.querySelector('[data-id=chat]');if(sb)sb.innerHTML=navIcon('chat')+'Mensajes'+(n?' ('+n+')':'')
  $('inbox').classList.toggle('green',!!n)
  document.title=(n?'('+n+') ':'')+'Mensajes · Tu Encarguito'
- if($('threads'))$('threads').innerHTML=list.map(x=>button('openchat',x.id,x.name,'thread',(x.pending?'<strong>Por responder</strong>':x.lastAgent===3?'<small>Atendido por Tu Encarguito AI</small>':'<small>Respondido</small>')+'<b>'+esc(x.name)+'</b><small>'+stamp(x.updated)+'</small>')).join('')||'<p>Todavía no hay conversaciones.</p>'
+ if($('threads'))$('threads').innerHTML=list.map(x=>button('openchat',x.id,x.name,'thread',(x.pending?(x.lastAgent===5?'<strong>Solicita atención personal</strong>':'<strong>Por responder</strong>'):x.lastAgent===3?'<small>Atendido por Tu Encarguito AI</small>':'<small>Respondido</small>')+'<b>'+esc(x.name)+'</b><small>'+stamp(x.updated)+'</small>')).join('')||'<p>Todavía no hay conversaciones.</p>'
  }catch{if($('threads'))$('threads').textContent='No se pudo actualizar la bandeja.'}
 }
 const stamp=t=>new Date(t).toLocaleString('es-VE',{timeZone:'America/Caracas',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})
@@ -1276,11 +1276,11 @@ function drawLog(data){
  if(el.dataset.last===String(data.at(-1)?.id||0))return
  el.dataset.last=data.at(-1)?.id||0
  if(!admin){save('readMsg',Number(el.dataset.last));$('contact').lastChild.nodeValue='Habla con nosotros'}
- const human=data.slice().reverse().find(m=>[1,2,4].includes(m.agent))
- const handoff=human&&(human.agent===4||Date.now()-human.ts<86400000||data.at(-1)?.agent===0)
+ const human=data.slice().reverse().find(m=>[1,2,5].includes(m.agent))
+ const handoff=human&&(human.agent===5||Date.now()-human.ts<1800000)
  if($('chatHelp'))$('chatHelp').hidden=!!handoff
  el.innerHTML=data.map(m=>{
-  const bot=m.agent===3||m.agent===4
+  const bot=m.agent===3||m.agent===4||m.agent===5
   const label=bot?'Tu Encarguito AI':m.agent===2?'Equipo de tienda':m.agent?'Daniela Avallone':'Cliente'
   const body=bot?m.body.split('\n').map(line=>/^https:\/\/www\.tuencargito\.com\/producto\/[a-zA-Z0-9_-]+$/.test(line)?'<a target="_blank" rel="noopener" href="'+esc(line)+'">'+(map[line.split('/').pop()]?.img?photo(map[line.split('/').pop()]):'')+'Ver producto</a>':esc(line)).join('\n'):esc(m.body)
   return '<div class="bubble '+(bot?'assistant':!!m.agent===admin?'mine':'')+'"><small>'+label+' · '+stamp(m.ts)+'</small><div>'+body+'</div></div>'

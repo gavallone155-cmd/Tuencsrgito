@@ -30,6 +30,7 @@ function validSubscription(s){
 }
 const pushMessages={
  conversation:{title:'Tienes una nueva conversación',body:'Abre Mensajes para responder.',target:'/admin#chat'},
+ handoff:{title:'Un cliente quiere hablar contigo',body:'Abre Mensajes para atender su consulta.',target:'/admin#chat'},
  message:{title:'Tienes un nuevo mensaje',body:'Abre Mensajes para responder.',target:'/admin#chat'},
  order:{title:'Tienes una nueva orden',body:'Revisa el pedido en el administrador.',target:'/admin#web-orders'},
  task:{title:'Tienes una tarea nueva',body:'Abre Mis tareas para ver la asignación.',target:'/admin#tasks'},
