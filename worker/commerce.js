@@ -1,6 +1,16 @@
+function shopPin(p){
+ return p&&Number.isFinite(p.lat)&&Number.isFinite(p.lng)&&Math.abs(p.lat)<=85&&Math.abs(p.lng)<=180?{lat:p.lat,lng:p.lng}:null
+}
+function deliveryPrice(origin,dest){
+ if(!origin||!dest)return null
+ const r=Math.PI/180, a=Math.sin((dest.lat-origin.lat)*r/2)**2+Math.cos(origin.lat*r)*Math.cos(dest.lat*r)*Math.sin((dest.lng-origin.lng)*r/2)**2
+ const km=12742*Math.asin(Math.sqrt(Math.min(1,a)))
+ return {km:+km.toFixed(2),fee:Math.max(150,Math.round(55*km))}
+}
 const shopCookie=(token,age)=>'__Host-encarguito-shop='+token+'; Path=/; Max-Age='+age+'; Secure; HttpOnly; SameSite=Lax'
 const shopEmail=value=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value)&&value.length<=180
 const shopName=value=>typeof value==='string'&&value.trim().length>0&&value.trim().length<=70
+const baseOrigin={lat:9.2925082,lng:-70.6199854}
 const storeDefaults={tradeName:'Tu Encarguito USA',legalName:'',rif:'',address:'C.C. Lameda, local 10 · Valera, Trujillo',phone:'+58 412-5102502',email:''}
 const storeFieldLengths={tradeName:120,legalName:180,rif:20,address:250,phone:36,email:180}
 async function storeProfile(db){
@@ -22,11 +32,12 @@ function shopProof(value){
 
 async function commerceRoute(request,env,url,staff,ctx){
  const path=url.pathname.slice('/api/shop/'.length),db=env.DB
- if(request.method==='GET'&&path==='config')return json({zelle:(await db.prepare("SELECT value FROM shop_settings WHERE key='zelle'").first())?.value??env.STORE_ZELLE??''})
+ if(request.method==='GET'&&path==='quote')return json(await bcvQuote()||{})
+ if(request.method==='GET'&&path==='config')return json({origin:baseOrigin,...(await storeProfile(db)).deliverySettings,zelle:(await db.prepare("SELECT value FROM shop_settings WHERE key='zelle'").first())?.value??env.STORE_ZELLE??''})
  if(request.method==='GET'&&path==='store-profile'){
   if(!staff.owner)return fail('Acceso restringido.',403)
   const zelle=(await db.prepare("SELECT value FROM shop_settings WHERE key='zelle'").first())?.value??env.STORE_ZELLE??''
-  return json({profile:await storeProfile(db),zelle})
+  return json({profile:await storeProfile(db),baseOrigin,zelle})
  }
  if(request.method==='GET'&&path==='review'){
   if(!staff.owner)return fail('Solo administración puede revisar pagos.',403)
@@ -61,7 +72,14 @@ async function commerceRoute(request,env,url,staff,ctx){
  if(!a||typeof a!=='object')return fail()
  if(path==='store-profile'){
   if(!staff.owner)return fail('Acceso restringido.',403)
-  const profile={}
+  const profile={deliverySettings:(await storeProfile(db)).deliverySettings||{}}
+  if(a.origin){
+   let point
+   try{point=shopPin(JSON.parse(a.origin))}catch{}
+   if(!point)return fail('Marca la ubicación correcta de la tienda.')
+   profile.deliverySettings.origin=point
+  }
+  if(typeof a.ves==='string')profile.deliverySettings.ves=a.ves.trim().slice(0,240)
   for(const [field,limit] of Object.entries(storeFieldLengths)){
    if(typeof a[field]!=='string'||a[field].trim().length>limit)return fail('Revisa los datos de la tienda.')
    profile[field]=a[field].trim()
@@ -120,9 +138,9 @@ async function commerceRoute(request,env,url,staff,ctx){
  if(path!=='order')return fail('No encontrado.',404)
  if(!await rateLimit(request,env,'shop-order'))return fail('Espera 15 minutos y vuelve a intentar.',429)
  const email=customer?.email||normalizedEmail(a.email),name=customer?customer.first_name+' '+customer.last_name:typeof a.name==='string'?a.name.trim():''
- if(!shopEmail(email)||!name||name.length>141||!['store','zelle'].includes(a.method)||!Array.isArray(a.lines)||!a.lines.length||a.lines.length>18||!/^[0-9a-f-]{36}$/.test(a.id))return fail('Completa los datos del pedido.')
- const proof=a.method==='zelle'?shopProof(a.proof):null
- if(a.method==='zelle'&&!proof)return fail('Adjunta una captura JPG, PNG o WebP de menos de 700 KB.')
+ if(!shopEmail(email)||!name||name.length>141||!['store','zelle','mobile','transferBs'].includes(a.method)||!Array.isArray(a.lines)||!a.lines.length||a.lines.length>18||!/^[0-9a-f-]{36}$/.test(a.id))return fail('Completa los datos del pedido.')
+ const proof=a.method!=='store'?shopProof(a.proof):null
+ if(a.method!=='store'&&!proof)return fail('Adjunta una captura JPG, PNG o WebP de menos de 700 KB.')
  const items=await inventory(db),seen=new Set(),lines=[]
  for(const line of a.lines){
   const item=items.get(line?.id),qty=line?.q
@@ -130,9 +148,20 @@ async function commerceRoute(request,env,url,staff,ctx){
   seen.add(item.id)
   lines.push({id:item.id,name:item.n,q:qty,cents:Math.round((item.promo??item.p)*100)})
  }
- const total=lines.reduce((sum,line)=>sum+line.cents*line.q,0)
+ // Store the immutable checkout details alongside the first order line, including legacy-compatible payment metadata.
+ const checkout={method:a.method}
+ if(a.delivery){
+  const point=shopPin(a.delivery),phone=String(a.delivery.phone||'').trim(),address=String(a.delivery.address||'').trim()
+  if(!point||!/^\+?[0-9 ().-]{7,30}$/.test(phone)||phone.replace(/\D/g,'').length<7||address.length<5||address.length>300)return fail('Completa ubicación, dirección y teléfono del delivery.')
+  const origin=(await storeProfile(db)).deliverySettings?.origin||baseOrigin
+  const quote=deliveryPrice(origin,point)
+  if(!quote&&a.method!=='store')return fail('Espera a que la tienda confirme el costo de envío antes de pagar.')
+  checkout.shipping={...point,phone,address,origin,fee:quote?.fee??null,km:quote?.km??null}
+ }
+ lines[0].checkout=checkout
+ const total=(checkout.shipping?.fee||0)+lines.reduce((sum,line)=>sum+line.cents*line.q,0)
  if(total!==a.total)return fail('Cambió el precio. Actualiza la bolsa y vuelve a intentar.',409)
- const result=await db.prepare('INSERT OR IGNORE INTO shop_orders VALUES(?,?,?,?,?,?,\'pending\',?,?,?,?,NULL,NULL)').bind(a.id,new Date().toISOString(),email,name,customer?.email||null,a.method,total,JSON.stringify(lines),proof?.data||null,proof?.type||null).run()
+ const result=await db.prepare('INSERT OR IGNORE INTO shop_orders VALUES(?,?,?,?,?,?,\'pending\',?,?,?,?,NULL,NULL)').bind(a.id,new Date().toISOString(),email,name,customer?.email||null,a.method==='zelle'?'zelle':'store',total,JSON.stringify(lines),proof?.data||null,proof?.type||null).run()
  if(!result.meta.changes)return fail('Este pedido ya fue enviado. Conserva su referencia '+a.id.slice(0,8).toUpperCase()+'.',409)
  queueAdminPush(ctx,env,'order')
  return json({id:a.id,total,status:'pending'},201)
