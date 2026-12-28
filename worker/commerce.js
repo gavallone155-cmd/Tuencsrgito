@@ -19,6 +19,13 @@ async function storeProfile(db){
 }
 
 
+async function onlineQuote(db){
+ const settings=(await storeProfile(db)).deliverySettings||{}
+ const mode=settings.rateMode||'USD'
+ if(mode==='manual')return {mode,rate:settings.manualRate,date:settings.manualDate,source:'Tienda'}
+ const quote=await bcvQuote(mode)
+ return quote?{...quote,mode}:{mode}
+}
 function shopProof(value){
  if(typeof value!=='string'||value.length>950000)return null
  const match=/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(value)
@@ -32,7 +39,7 @@ function shopProof(value){
 
 async function commerceRoute(request,env,url,staff,ctx){
  const path=url.pathname.slice('/api/shop/'.length),db=env.DB
- if(request.method==='GET'&&path==='quote')return json(await bcvQuote()||{})
+ if(request.method==='GET'&&path==='quote')return json(await onlineQuote(db))
  if(request.method==='GET'&&path==='config')return json({origin:baseOrigin,...(await storeProfile(db)).deliverySettings,zelle:(await db.prepare("SELECT value FROM shop_settings WHERE key='zelle'").first())?.value??env.STORE_ZELLE??''})
  if(request.method==='GET'&&path==='store-profile'){
   if(!staff.owner)return fail('Acceso restringido.',403)
@@ -74,6 +81,17 @@ async function commerceRoute(request,env,url,staff,ctx){
  if(path==='store-profile'){
   if(!staff.owner)return fail('Acceso restringido.',403)
   const profile={deliverySettings:(await storeProfile(db)).deliverySettings||{}}
+  if(a.rateMode!==undefined){
+   if(!['USD','EUR','manual'].includes(a.rateMode))return fail('Selecciona una tasa válida.')
+   const settings=profile.deliverySettings
+   if(a.rateMode==='manual'){
+    const value=String(a.manualRate??'').trim().replace(',','.')
+    if(!/^\d+(?:\.\d{1,8})?$/.test(value)||Number(value)<=0||Number(value)>1e9)return fail('Indica una tasa mayor que cero con hasta 8 decimales.')
+    if(settings.rateMode!=='manual'||settings.manualRate!==Number(value))settings.manualDate=bcvDay()
+    settings.manualRate=Number(value)
+   }else{delete settings.manualRate;delete settings.manualDate}
+   settings.rateMode=a.rateMode
+  }
   if(a.origin){
    let point
    try{point=shopPin(JSON.parse(a.origin))}catch{}
@@ -172,6 +190,12 @@ async function commerceRoute(request,env,url,staff,ctx){
  const proof=due>0&&a.method!=='store'?shopProof(a.proof):null
  if(due>0&&a.method!=='store'&&!proof)return fail('Adjunta una captura JPG, PNG o WebP de menos de 700 KB.')
  if(adjusted)Object.assign(checkout,{discount,wallet,due,code,freeShipping:credits.freeShipping})
+ if(due>0&&['mobile','transferBs'].includes(a.method)){
+  if(!a.quote)return fail('Actualiza la bolsa para consultar la tasa antes de pagar.',409)
+  const quote=await onlineQuote(db)
+  if(!quote.rate||quote.mode!==a.quote.mode||quote.rate!==a.quote.rate)return fail('Cambió la tasa o no está disponible. Si ya pagaste, contacta a la tienda sin repetir el pago.',409)
+  checkout.quote={...quote,bsCents:Math.round(due*quote.rate)}
+ }
  lines[0].checkout=checkout
  let result
  try{

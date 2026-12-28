@@ -27,6 +27,13 @@ async function inventory(db){
  const {results}=await db.prepare('SELECT * FROM products').all()
  for(const x of results)items.set(x.id,{...items.get(x.id),...x})
  for(const item of items.values())item.barcode=item.barcode||catalogBarcodes[item.id]||null
+ // Use the wider original view of the same product, keeping the other view in the gallery.
+ for(const id of ['7361b63c-8b04-52cb-bbf7-6b8acf41ae41','a685972a-f8d4-5346-9279-e372e3335801','82ae2c72-b2f8-578c-91bc-2b8e2f23f2ae','649b0db6-1471-543c-9fc1-2553c1d13052']){
+  const item=items.get(id),src='/foto/'+id
+  if(item?.img===src&&item.extra?.includes(src+'-2')){
+   item.img=src+'-2';item.extra=[src,...item.extra.filter(u=>u!==item.img)]
+  }
+ }
  // Preserve inventory and custom photos from D1. Move the old packshot to the end.
  for(const [id,{images}] of Object.entries(productViews)){
   const item=items.get(id)

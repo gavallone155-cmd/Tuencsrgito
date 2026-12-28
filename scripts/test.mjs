@@ -327,6 +327,7 @@ const productPage=await publicRequest(samplePath)
 assert.equal(productPage.status,200)
 const productText=await productPage.text()
 assert.match(productText,/"@type":"Product"/)
+assert.match(productText,/BreadcrumbList/)
 assert.match(productText,/"priceCurrency":"USD"/)
 assert.match(productText,/https:\/\/wa.me\/584125102502/)
 assert.doesNotMatch(productText,/"cost":|"margin":|"rev":/)
@@ -725,7 +726,22 @@ assert.ok(dashboard.includes('openingAdmin')&&landing.includes('PARA ELLAS')&&!l
 const destination={lat:9.32848,lng:-70.6199854,phone:'04120000000',address:'Dirección de prueba'}
 const checkoutItem=(await catalog()).find(x=>x.stock===null||x.stock>1)
 const value=Math.round((checkoutItem.promo??checkoutItem.p)*100)
-const delivered={id:crypto.randomUUID(),email:'test@example.invalid',name:'Entrega',method:'mobile',delivery:destination,lines:[{id:checkoutItem.id,q:1}],total:value+220,proof:png}
+const saveMode=(rateMode,manualRate,status=200)=>shop('store-profile',{body:{...business,rateMode,manualRate},cookie:testSession('test'),status})
+await saveMode('manual','0',400)
+await saveMode('EUR')
+try{
+ globalThis.fetch=async url=>{
+  assert.match(String(url),/euros\/oficial/)
+  return Response.json({moneda:'EUR',fuente:'oficial',promedio:103.12,fechaActualizacion:new Date(Date.now()-14400000).toISOString()})
+ }
+ assert.equal((await (await shop('quote')).json()).rate,103.12)
+}finally{globalThis.fetch=networkFetch}
+await saveMode('USD')
+assert.equal((await (await shop('quote')).json()).rate,80.1234)
+await saveMode('manual','101,25')
+const webQuote=await (await shop('quote')).json()
+assert.equal(webQuote.rate,101.25)
+const delivered={quote:webQuote,id:crypto.randomUUID(),email:'test@example.invalid',name:'Entrega',method:'mobile',delivery:destination,lines:[{id:checkoutItem.id,q:1}],total:value+220,proof:png}
 await shop('order',{body:delivered,status:401})
 await shop('order',{body:delivered,cookie:shopperCookie,status:401})
 await shop('order',{body:delivered,cookie:testSession('test'),status:401})
@@ -734,10 +750,13 @@ assert.ok(landing.includes("if(!customer)return showCustomerAccount('register',s
 assert.ok(dashboard.includes('background:#84d4fc;color:#092f50'))
 await shop('order',{cookie:returningClient,body:{...delivered,total:value},status:409})
 await shop('order',{cookie:returningClient,body:{...delivered,proof:null},status:400})
+await shop('order',{cookie:returningClient,body:{...delivered,quote:{...webQuote,rate:1}},status:409})
 await shop('order',{cookie:returningClient,body:delivered,status:201})
 await shop('order',{cookie:returningClient,body:{...delivered,id:crypto.randomUUID(),delivery:{...destination,lat:9.293},method:'transferBs',total:value+150},status:201})
 const reviewed=(await (await shop('review',{cookie:testSession('test')})).json()).find(o=>o.id===delivered.id)
 assert.equal(JSON.parse(reviewed.items)[0].checkout.shipping.fee,220)
+assert.equal(JSON.parse(reviewed.items)[0].checkout.quote.bsCents,Math.round(delivered.total*101.25))
+await saveMode('USD')
 assert.ok(reviewed.has_proof)
 assert.equal(reviewed.email,'prueba@example.invalid')
 assert.equal(reviewed.name,'Prueba Tienda')

@@ -574,18 +574,28 @@ body.dash:has(.pos-mode) #toast{bottom:auto;top:calc(12px + env(safe-area-inset-
 .dash #sidebar .navbtn:hover,.dash #sidebar .footlink:hover{background:#edfaff}
 .dash #sidebar .navbtn.selected,.dash .admin-top #openMenu{background:#84d4fc;color:#092f50;font-weight:700}
 .dash #sidebar :focus-visible{outline:2px solid #125786;outline-offset:2px}
+
+@media(max-width:680px){.desktopMore{display:none!important}}
+body.dash .desktopMore{display:none!important}
+#webCheckout{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+#webCheckout :is(input,select,textarea),#shopAuth input{min-width:0;width:100%;max-width:100%;box-sizing:border-box;font-size:16px}
+#webCheckout input[type=checkbox]{width:auto}
+#webCheckout fieldset,#webCheckout>*{min-width:0;overflow-wrap:anywhere}
+#paySummary,#bagRate:not(:empty),#rateInfo:not(:empty){background:#edf5fa;border-radius:12px;padding:12px 14px;line-height:1.5;color:#103556}
+#paySummary b,#rateInfo b{font-size:1.18em;display:block}
+#bagRate small,#rateInfo small{display:block}
 </style>
 <div id="adminSplash" role="status"><img src="/app-icon-180.png?v=2" width="62" height="62" alt=""><span>Abriendo el panel de Tu Encarguito…</span></div>
 <div class="bar"><span data-icon="pin"></span>Valera · Retira en el C.C. Lameda, local 10</div>
 <header class="wrap"><a class="logo" href="/"><i></i><div>Tu Encarguito</div></a>
 <label class="search"><span data-icon="search"></span><input id="q" type="search" placeholder="Busca productos, marcas o tallas" aria-label="Buscar productos"><button type="button" aria-label="Buscar" data-action="search" data-icon="search"></button></label>
-<div class="tools"><button id="favorites" class="icon" aria-label="Favoritos" data-action="favlist"><i data-icon="heart"></i><span>Favoritos</span></button><button class="icon" data-action="bag" aria-label="Abrir bolsa"><i data-icon="bag"></i><span id="bagtitle">Mi bolsa</span><b class="count" id="count">0</b></button></div></header><div class="wrap" id="shopAccountLink" hidden><button data-action="customer-offers" class="text">Avisos de ofertas</button> <button class="text" data-action="shop-account">Mi cuenta, puntos y billetera</button></div>
+<div class="tools"><button class="icon desktopMore" data-action="browser-tools" aria-label="Más opciones">•••</button><button id="favorites" class="icon" aria-label="Favoritos" data-action="favlist"><i data-icon="heart"></i><span>Favoritos</span></button><button class="icon" data-action="bag" aria-label="Abrir bolsa"><i data-icon="bag"></i><span id="bagtitle">Mi bolsa</span><b class="count" id="count">0</b></button></div></header>
 <main class="wrap"><nav id="cats" aria-label="Categorías"></nav>
 <div id="newYear" hidden><b>¡Feliz Año 2027!</b> Te desea Tu Encarguito</div>
 <section class="hero" id="hero" data-clip="welcome"><video playsinline muted loop hidden preload="metadata" id="featuredClip" aria-hidden="true"></video><div id="heroProduct"><img class="heroStill" src="/foto/cefe869e-eedb-5781-8927-dc39b126f189-vista-1" alt="Set de skincare Medicube"></div><div class="city">SKINCARE</div><h1>Bienvenidos a<br><em>Tu Encarguito</em></h1><a class="btn red" href="#shop">Ver catálogo</a><div class="slideControls"><button class="dot" aria-label="Banner 1" aria-pressed="true"></button><button class="dot" aria-label="Banner 2" aria-pressed="false"></button><button class="dot" aria-label="Banner 3" aria-pressed="false"></button><button id="heroPause" aria-label="Pausar banners">Ⅱ</button></div></section>
 <div class="brandrow" id="brands"><span>COMPRAR POR MARCA</span><div class="carousel" aria-label="Marcas" tabindex="0"><button data-action="brand" data-id="ADIDAS">adidas</button><button data-action="brand" data-id="NIKE">NIKE</button><button data-action="brand" data-id="ZARA">ZARA</button><button data-action="brand" data-id="TOMMY HILFIGER">TOMMY HILFIGER</button><button data-action="brand" data-id="GYMSHARK">GYMSHARK</button><button data-action="brand" data-id="REEBOK">Reebok</button><button data-action="brand" data-id="PUMA">PUMA</button><button data-action="brand" data-id="CARTER’S">Carter’s</button><button data-action="brand" data-id="H&M">H&M</button><button data-action="brand" data-id="GUESS">GUESS</button><button data-action="brand" data-id="LEVI’S">Levi’s</button><button data-action="brand" data-id="NEW BALANCE">New Balance</button><button data-action="brand" data-id="KIPLING">Kipling</button><button data-action="brand" data-id="CALVIN KLEIN">Calvin Klein</button><button data-action="brand" data-id="MAYBELLINE">Maybelline</button><button data-action="brand" data-id="BEATS">Beats</button></div><button id="pause" aria-label="Pausar marcas" title="Pausar marcas">Ⅱ</button></div><section class="admin" id="panel" hidden><h1>Administración</h1><div class="metrics" id="metrics"></div><div class="row"><button class="btn" id="inbox" data-action="inbox">Mensajes</button><button class="btn" data-action="team">Equipo</button><button class="btn" data-action="report">Control de ventas</button><button class="btn" data-action="new">Nuevo producto</button><button class="btn light" data-action="export">Exportar inventario</button><button class="btn light" data-action="history">Ventas</button><button class="btn light" data-action="bag">Punto de venta</button><a href="/" class="text">Tienda</a></div><p class="sub">Usa el buscador para localizar artículos. Edita las existencias y el precio de oferta o añade artículos al punto de venta.</p></section>
 <div class="wrap" id="categoryRails" hidden></div><section id="shop"><div class="row between sortrow"><h2 id="heading">Catálogo</h2><select id="sort" aria-label="Ordenar"><option value="rank">Destacados</option><option value="asc">Menor precio</option><option value="desc">Mayor precio</option><option value="promo">En oferta</option></select><button type="button" id="filterToggle" aria-expanded="false" aria-controls="productFilters">Filtros</button></div><div class="filters" id="productFilters"><select id="brand" aria-label="Marca"><option value="">Todas las marcas</option></select><select id="size" aria-label="Talla"><option value="">Tallas</option></select><input id="budget" type="number" min="0" placeholder="Hasta $" aria-label="Precio máximo en dólares"><button data-action="reset">Limpiar</button><p class="sub" id="summary" aria-live="polite"></p></div><div id="loading">Cargando catálogo…</div><div class="grid" id="items"><!--first-products--></div><button class="btn light center" id="more" data-action="more" hidden>Ver más productos</button></section>
-<details><summary>¿Cómo hago mi pedido?</summary><p>Agrega los productos a tu bolsa y pulsa Comprar y elegir pago. Crea una cuenta o inicia sesión para completar tu pedido y acumular puntos. Elige retiro o delivery y tu método de pago. También puedes consultar disponibilidad por WhatsApp.</p></details>
+<details><summary>¿Cómo hago mi pedido?</summary><p>Agrega los productos a tu bolsa y pulsa Continuar al pago. Crea una cuenta o inicia sesión para completar tu pedido y acumular puntos. Elige retiro o delivery y tu método de pago. También puedes consultar disponibilidad por WhatsApp.</p></details>
 <details><summary>Retiros y envíos</summary><p>Retira tu compra en el C.C. Lameda, local 10, Valera, estado Trujillo. Para envíos, indica tu ciudad por WhatsApp y confirma cobertura, costo y tiempo de entrega antes de pagar.</p></details>
 <details><summary>Datos y privacidad</summary><p>Esta tienda guarda favoritos y bolsa en este navegador. Al continuar a WhatsApp se prepara un mensaje con tu selección y la opción de entrega. Las fotos del catálogo inicial se guardan con la tienda. Puedes borrar los datos locales desde tu navegador.</p></details></main>
 <!--store-intro--><section class="wrap" id="storeIntro" style="padding:30px 0 36px"><h2>Encargos de Estados Unidos en Valera, Trujillo</h2><p style="max-width:850px;margin:12px 0">Tu Encarguito USA es tu mejor opción para hacer encargos de Estados Unidos desde Venezuela. Encuentra ropa, calzado, bolsos, belleza y marcas originales como Adidas, Nike, Zara y Tommy Hilfiger. Visítanos en el C.C. Lameda, local 10, Valera, Trujillo, o consulta tu encargo con nosotros por WhatsApp.</p><a class="btn" href="/catalogo">Explorar el catálogo completo</a></section><!--end-store-intro--><footer class="foot"><div class="wrap row between"><div><h3>Tu Encarguito, C.A.</h3><p>Valera, Trujillo · Venezuela</p><small>Creado por Gennaro Avallone</small></div><div class="footer-socials"><a id="footerWhatsApp" href="https://wa.me/584125102502?text=Hola%2C%20tengo%20una%20consulta%20sobre%20Tu%20Encarguito." target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2a9.8 9.8 0 0 0-8.4 14.8L2 22l5.4-1.4A9.8 9.8 0 1 0 12 2Zm0 17.9c-1.5 0-2.9-.4-4.1-1.1l-.4-.2-3 .8.8-3-.2-.4A8 8 0 1 1 12 19.9Zm4.6-5.9c-.3-.1-1.5-.8-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.1-.3.1-.5 0-.3-.1-1.1-.4-2-1.2-.7-.6-1.1-1.3-1.2-1.6-.2-.3 0-.4.1-.5l.4-.5.2-.4c.1-.2 0-.4 0-.5l-.7-1.7c-.2-.4-.4-.4-.6-.4h-.5c-.2 0-.4.1-.7.3-.2.3-.9.9-.9 2.1s.9 2.4 1 2.6c.1.2 1.8 2.8 4.4 3.9.6.3 1.1.4 1.4.5.6.2 1.2.2 1.6.1.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.1-1.2l-.7-.6Z"/></svg> WhatsApp</a><a href="https://www.instagram.com/tuencarguitousa.valera/" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".8" fill="currentColor" stroke="none"/></svg> Instagram</a></div><a id="adminlink" href="/admin">Administración</a></div></footer>
@@ -875,7 +885,7 @@ function counter(){
 }
 function change(id,d){
  let x=map[id],q=(bag[id]||0)+d
- if(q>99||x.stock!==null&&q>x.stock||!bag[id]&&Object.keys(bag).length>=(admin?35:18)){
+ if(q>99||admin&&x.stock!==null&&q>x.stock||!bag[id]&&Object.keys(bag).length>=(admin?35:18)){
  const msg='Límite de unidades o artículos alcanzado.'
  if(dlg.open)$('error').textContent=msg;else toast(msg)
  return false
@@ -896,7 +906,7 @@ function customerGreeting(value=shopAccount?.first_name||read('customer','')){
 }
 const waLink=message=>'https://wa.me/584125102502?text='+encodeURIComponent(message)
 function whats(){
- let msg=[customerGreeting($('waName')?.value)+' ¿Me confirman disponibilidad y precios?',...entries().map(x=>x.q+' × '+x.n+' ('+x.id.slice(0,8)+') '+usd(price(x))+' c/u'),'Subtotal estimado '+usd(total()),deliveryText(),delivery?'¿Cuál sería el costo y tiempo de envío?':'¿Qué formas de pago aceptan?'].join('\n')
+ let msg=[customerGreeting()+' ¿Me confirman disponibilidad y precios?',...entries().map(x=>x.q+' × '+x.n+' ('+x.id.slice(0,8)+') '+usd(price(x))+' c/u'),'Subtotal estimado '+usd(total()),deliveryText(),delivery?'¿Cuál sería el costo y tiempo de envío?':'¿Qué formas de pago aceptan?'].join('\n')
  $('wa').href=waLink(msg)
  $('hint').textContent=delivery?'Marca el destino en el siguiente paso. Delivery desde $1,50.':'Compra desde la tienda y retira en Valera.'
 }
@@ -907,9 +917,9 @@ function showBag(){
  let html='<div>'+items.map(x=>'<div class="line"><div class="thumb">'+photo(x,'bag-photo',true)+'</div><div class="grow"><b>'+esc(x.n)+'</b><br><small>'+usd(price(x))+' por unidad</small><div class="qty">'+button('minus',x.id,'Quitar una unidad','','−')+x.q+button('plus',x.id,'Sumar una unidad','','+')+'</div></div><b>'+usd(price(x)*x.q)+'</b>'+button('remove',x.id,'Eliminar','',''+ico('close'))+'</div>').join('')+'</div><h3 class="row between">'+(admin?'Total':'Subtotal estimado')+'<span>'+usd(total())+'</span></h3>'
  if(admin)html+=posCheckoutFields()
  else html+='<label>Entrega<select id="delivery"><option>Retiro en el local</option><option>Delivery a domicilio</option></select></label><small id="hint"></small>'
- modal(title,html+(!admin?button('shop-checkout','','Comprar y elegir pago','btn red')+'<label>Tu nombre (opcional)<input id="waName" autocomplete="given-name" maxlength="70" value="'+esc(shopAccount?.first_name||read('customer',''))+'"></label><a class="text center wa-button" id="wa" target="_blank" rel="noopener">'+$('footerWhatsApp').querySelector('svg').outerHTML+'Consultar por WhatsApp</a>':'')+button('close','','Seguir viendo','text'))
+ modal(title,html+(!admin?'<div id="bagRate" aria-live="polite"></div>'+button('shop-checkout','','Continuar al pago','btn red')+'<a class="text center wa-button" id="wa" target="_blank" rel="noopener">'+$('footerWhatsApp').querySelector('svg').outerHTML+'Consultar por WhatsApp</a>':'')+button('close','','Seguir viendo','text'))
  if(admin)bindPosCheckout()
- if(!admin){$('delivery').selectedIndex=delivery;$('delivery').onchange=e=>{delivery=e.target.selectedIndex;whats()};$('waName').oninput=whats;whats()}
+ if(!admin){$('delivery').selectedIndex=delivery;$('delivery').onchange=e=>{delivery=e.target.selectedIndex;whats()};whats();showBagRate()}
 }
 function showBackupCodes(){
  modal('Códigos de respaldo','<form class="stack" id="backupForm"><p>Guárdalos en un lugar privado. Cada código se usa una vez. Generar nuevos códigos cancela los anteriores.</p><label>Contraseña actual<input type="password" required name="password" autocomplete="current-password"></label><button class="dashcta">Generar 6 códigos</button></form>'+button('close','','Volver al panel','dashghost'))
@@ -958,7 +968,7 @@ document.addEventListener('click',async e=>{
  if(a==='shop-checkout')return await shopCheckout()
  if(a==='web-confirm'&&owner)return confirmOnlineOrder(id)
  if(a==='web-reject'&&owner){await api('shop/review',{id,status:'rejected'});return await onlineOrders()}
- if(a==='browser-tools'&&!admin)return modal('Opciones de la tienda',button('share-store','','Compartir tienda','btn')+button('reload-store','','Recargar página','btn light'))
+ if(a==='browser-tools'&&!admin)return modal('Más',button('shop-account','','Mi cuenta, puntos y billetera','btn')+button('customer-offers','','Avisos de ofertas','btn light')+button('share-store','','Compartir tienda','btn')+button('reload-store','','Recargar página','btn light'))
  if(a==='reload-store'&&!admin){location.reload();return}
  if(a==='refresh-panel'&&admin)return reloadCurrentPage()
  if(a==='share-store'&&!admin){
@@ -1854,7 +1864,7 @@ enablePullRefresh()
 /* CUSTOMER_PUSH_UI */
 /* INVENTORY_UI */
 /* STORE_OPERATIONS_UI */
-$('shopAccountLink').hidden=admin
+
 if(!admin){
  $('footerWhatsApp').addEventListener('click',event=>{
   event.currentTarget.href=waLink(customerGreeting()+' Tengo una consulta sobre Tu Encarguito.')
