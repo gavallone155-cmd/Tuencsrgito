@@ -697,8 +697,10 @@ assert.ok(landing.includes('Pago de empleados')&&landing.includes('grid-auto-col
 console.log('OK: private employee payment ledger, expense integration, duplicate prevention and audited cancellation')
 
 assert.ok(landing.includes('Bienvenidos a<br><em>Tu Encarguito</em>'))
-assert.match(landing,/const slides=\[\s*\['USA · VALERA','Bienvenidos a'/)
+assert.match(landing,/const slides=\[\s*\['SKINCARE','Bienvenidos a'/)
 assert.ok(dashboard.includes('shade.onclick=()=>setMenuOpen(false)'))
 assert.ok(dashboard.includes('Volver al inventario')&&dashboard.includes('labelPreview'))
 assert.ok(dashboard.includes('matches.slice(offset,offset+pageSize)')&&dashboard.includes('pickPrevious'))
 console.log('OK: welcome, menu, labels and paginated promotion selection')
+
+assert.ok(dashboard.includes('openingAdmin')&&landing.includes('PARA ELLAS')&&!landing.includes("Dulces','abrazos"))
