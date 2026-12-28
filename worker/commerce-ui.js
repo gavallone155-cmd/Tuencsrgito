@@ -3,10 +3,31 @@ const codeOf=item=>'TE-'+item.id.replaceAll('-','').slice(0,12).toUpperCase()
 const scannedKey=value=>{const code=String(value??'').trim().toUpperCase();return /^\d{8,14}$/.test(code)?code.replace(/^0+(?=\d)/,''):code}
 const findCode=code=>{const value=scannedKey(code);return value?all.find(item=>codeOf(item)===value||scannedKey(item.barcode)===value):null}
 
-function shelfCard(item){
+// Each frame uses the matching shop photograph. New uploads bypass the frame.
+const studioFrames={
+ '7620e558-aaee-5e0a-8ef2-ccef43f5ad45':[8,3,'2 24 276 290',
+ 'M15 219 Q16 206 40 193 L68 178 Q69 172 80 168 L99 159 L107 157 L113 151 L124 149 L127 140 L138 138 Q142 121 154 124 L168 128 Q200 133 222 114 Q224 96 229 95 Q235 92 239 101 L248 119 L258 158 L261 174 L265 188 L263 195 L236 205 L207 215 L172 225 L140 237 L105 246 Q78 247 59 243 Q19 246 16 231Z'],
+ 'a7fd5701-7569-54e7-ad1e-6f1ff7dabac9':[299,3,'285 47 294 309',
+ 'M299 136 L325 121 Q342 106 369 95 L375 87 L373 69 Q390 52 391 75 Q402 72 403 82 Q403 89 390 106 Q386 129 434 132 L454 116 Q464 111 466 120 L474 153 L483 169 L501 146 L506 146 L486 177 L498 217 L505 230 L507 251 Q514 274 546 293 Q559 302 560 320 L553 332 Q545 342 518 333 L484 320 L457 300 L412 264 L397 246 L381 233 L346 204 L319 186 L305 170 L299 161Z'],
+ '8f3ebbd6-fa2c-5ec7-a9cb-43c906872b4c':[590,3,'584 23 282 315',
+ 'M637 204 L646 165 L650 123 L671 99 L686 94 L687 81 L696 81 L698 94 L709 99 L718 130 L715 177 L720 227 L719 264 Q715 315 666 312 Q616 314 620 261Z M723 217 L728 169 L729 131 L740 106 L752 100 L754 91 L763 91 L764 99 L776 102 L795 128 L802 179 L819 247 Q845 331 777 327 Q723 329 727 270Z'],
+ '492d0ccb-47ea-5c01-9411-19ee5d99b57c':[299,374,'285 405 295 321',
+ 'M310 581 L320 505 Q327 473 347 468 L379 451 L383 420 L429 428 L461 426 L470 439 L467 452 L500 465 Q521 484 552 585 Q548 594 518 593 L500 558 L497 618 L492 618 L485 701 L469 702 L429 623 L391 698 Q375 723 365 715 L366 696 L360 680 L357 586 L347 541 L337 547 L328 593 Q313 597 310 581Z'],
+ '09df3753-0a7c-5623-b962-46cca5a46116':[590,374,'575 387 308 338',
+ 'M636 485 L648 449 L666 438 L671 448 L672 427 Q677 409 698 412 L699 401 L721 404 L729 410 Q747 400 754 419 L796 430 L820 435 L803 466 L814 474 L798 503 L796 526 L804 533 L792 549 L796 652 L782 668 L772 710 L715 707 L706 684 L682 667 L682 646 L670 603 L657 540 L636 529 L643 511Z']
+}
+
+function productArtwork(x,context="grid"){
+ const frame=studioFrames[x.id]
+ if(!frame||x.img!=='/foto/'+x.id)return context==="hero"?photo(x,'heroStill',true):photo(x,'catalogPhoto')
+ const [left,top,view,path]=frame,clipId='itemFrame-'+context+'-'+x.id
+ return '<svg class="studioFrame" viewBox="'+view+'" role="img" aria-label="'+esc(x.n)+'"><defs><clipPath id="'+clipId+'"><path d="'+path+'"/></clipPath></defs><image x="'+left+'" y="'+top+'" width="274" height="365" preserveAspectRatio="none" href="'+esc(originalPhoto(x.img+(x.id.startsWith('8f3ebbd6-')?'-2':'')))+'" clip-path="url(#'+clipId+')"/></svg>'
+}
+
+function shelfCard(item,group){
  const reduction=item.promo?Math.round((1-item.promo/item.p)*100):0
  return '<article class="shelf-card">'+
-  button('detail',item.id,'Ver '+item.n,'shelf-photo',photo(item)+(reduction>0?'<span class="shelf-discount">−'+reduction+'%</span>':''))+
+  button('detail',item.id,'Ver '+item.n,'shelf-photo',productArtwork(item,"shelf"+group)+(reduction>0?'<span class="shelf-discount">−'+reduction+'%</span>':''))+
   '<div class="shelf-copy">'+button('detail',item.id,item.n,'shelf-name')+
   '<div class="shelf-footer"><span>'+tilePrice(item)+'</span>'+button('add',item.id,'Añadir '+item.n+' a mi bolsa','shelf-add','+')+'</div></div></article>'
 }
@@ -18,12 +39,12 @@ function renderRails(list){
  if(!show)return
  const groups=[['Calzado',x=>x.c==='Calzado','Calzado'],['Skincare',x=>x.c==='Belleza'&&/crema|serum|sérum|limpia|protector|mascarilla|hidrat|toner|tónico|mixsoon|facial|skin/i.test(x.n+' '+(x.brand||'')),'Belleza'],...['Infantil','Ropa','Bolsos','Accesorios','Tecnología'].map(c=>[c,x=>x.c===c,c])]
  if(list.some(x=>x.promo))groups.unshift(['Ofertas destacadas',x=>x.promo,null])
- const content=groups.map(([title,keep,target])=>{
+ const content=groups.map(([title,keep,target],group)=>{
   const products=list.filter(keep).slice(0,10)
   if(!products.length)return ''
   const paused=motionPreference.matches
   const playback=button('shelf-pause','',(paused?'Reanudar ':'Pausar ')+title,'shelf-arrow shelf-pause',paused?'▶':'Ⅱ')
-  return '<section class="category-shelf"><div class="shelf-title"><h2>'+title+'</h2><div>'+(target?button('cat',categories.indexOf(target),'Ver categoría','text'):button('offers','','Ver ofertas','text'))+button('shelf-prev','','Anterior','shelf-arrow','‹')+button('shelf-next','','Siguiente','shelf-arrow','›')+playback+'</div></div><div class="shelf-track" tabindex="0" aria-label="'+title+'">'+products.map(shelfCard).join('')+'</div></section>'
+  return '<section class="category-shelf"><div class="shelf-title"><h2>'+title+'</h2><div>'+(target?button('cat',categories.indexOf(target),'Ver categoría','text'):button('offers','','Ver ofertas','text'))+button('shelf-prev','','Anterior','shelf-arrow','‹')+button('shelf-next','','Siguiente','shelf-arrow','›')+playback+'</div></div><div class="shelf-track" tabindex="0" aria-label="'+title+'">'+products.map(item=>shelfCard(item,group)).join('')+'</div></section>'
  }).join('')
  if(content!==shelfMarkup){region.innerHTML=content;shelfMarkup=content}
 }
@@ -213,20 +234,40 @@ function labelBars(code){
  const bars=[]
  for(const char of '*'+code+'*'){
   const pattern=code39[char]
-  for(let bit=8;bit>=0;bit--){const width=pattern&(1<<bit)?3:1;if(bit%2===0)bars.push('<rect x="'+offset+'" width="'+width+'" height="34"/>');offset+=width}
+  for(let bit=8;bit>=0;bit--){const width=pattern&(1<<bit)?3:1;if(bit%2===0)bars.push('M'+offset+' 0h'+width+'v34h-'+width+'z');offset+=width}
   offset++
  }
- return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+(offset+10)+' 34" role="img" aria-label="'+code+'">'+bars.join('')+'</svg>'
+ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+(offset+10)+' 34" role="img" aria-label="'+code+'"><path d="'+bars.join('')+'"/></svg>'
 }
 function printLabels(items){
- const popup=window.open('','_blank')
- if(!popup)return toast('Permite ventanas emergentes para imprimir.')
- popup.opener=null
- popup.document.write('<!doctype html><meta charset="utf-8"><title>Etiquetas Tu Encarguito</title><style>body{font:12px system-ui;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}article{break-inside:avoid;border:1px solid #ddd;padding:8px;text-align:center}svg{display:block;width:100%;height:35px;margin:4px 0}b{display:block}</style>'+items.map(item=>'<article><b>'+esc(item.n)+'</b>'+labelBars(codeOf(item))+codeOf(item)+'</article>').join(''))
- popup.document.close();popup.focus();popup.print()
+ if(!items.length)return toast('No hay artículos para imprimir.')
+ const label=item=>'<article><b>'+esc(item.n)+'</b>'+labelBars(codeOf(item))+codeOf(item)+'</article>'
+ modal('Etiquetas','<div id="labelActions"><button type="button" class="dashghost" data-action="close">← Volver al inventario</button><button class="dashcta" id="printAll" type="button">Imprimir ('+items.length+')</button></div><div id="labelPages"><button type="button" class="dashghost" id="prevLabel">Anterior</button><span id="labelRange" aria-live="polite"></span><button type="button" class="dashghost" id="nextLabel">Siguiente</button></div><div class="labelSheet" id="labelPreview"></div>')
+ let page=0
+ const size=12
+ function showPage(){
+  const start=page*size,end=Math.min(start+size,items.length)
+  $('labelPreview').innerHTML=items.slice(start,end).map(label).join('')
+  $('labelPages').hidden=items.length<=size
+  $('labelRange').textContent=(start+1)+'–'+end+' de '+items.length
+  $('prevLabel').disabled=page===0
+  $('nextLabel').disabled=end===items.length
+  dlg.scrollTop=0
+ }
+ $('prevLabel').onclick=()=>{if(page){page--;showPage()}}
+ $('nextLabel').onclick=()=>{if((page+1)*size<items.length){page++;showPage()}}
+ showPage()
+ $('printAll').onclick=()=>{
+  const paper=document.createElement('div')
+  paper.className='labelSheet';paper.id='labelPaper'
+  paper.innerHTML=items.map(label).join('')
+  document.body.append(paper)
+  const cleanup=()=>paper.remove()
+  window.addEventListener('afterprint',cleanup,{once:true})
+  dlg.addEventListener('close',cleanup,{once:true})
+  try{window.print()}catch{cleanup();toast('No se pudo abrir la impresión.')}
+ }
 }
-
-
 async function storeSettingsPage(){
  $('dashcontent').innerHTML='<section class="dsection">Cargando configuración…</section>'
  try{
