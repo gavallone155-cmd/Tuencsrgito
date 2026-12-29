@@ -819,11 +819,12 @@ body.dash .desktopMore{display:none!important}
 #payHistory,#ledgerMore{margin-top:14px}
 @media(max-width:420px){.ledgerHero form label{grid-column:1/-1}.ledgerHero input{font-size:16px}}
 @media(max-width:680px){
- body:not(.dash){padding-bottom:calc(94px + env(safe-area-inset-bottom))}
- body:not(.dash) .quickbar{padding:7px 4px calc(12px + env(safe-area-inset-bottom));box-shadow:0 -4px 18px #001e4229;border-top:1px solid #427ab0;align-items:stretch}
- body:not(.dash) .quickbar :is(button,#contact){font:700 clamp(11px,3vw,13px)/1.1 system-ui;color:white;white-space:normal;grid-template-rows:27px auto;gap:4px;min-height:58px;padding:4px 0 0;align-items:start;border-radius:12px;flex:1;letter-spacing:-.02em}
- body:not(.dash) .quickbar #contact{flex:1.25;text-wrap:balance}
- body:not(.dash) .quickbar :is(button,#contact) svg{height:26px;width:26px}
+ body:not(.dash){padding-bottom:calc(82px + env(safe-area-inset-bottom))}
+ body:not(.dash) .quickbar{padding:5px 4px calc(11px + env(safe-area-inset-bottom));box-shadow:0 -4px 18px #001e4229;border-top:1px solid #427ab0;align-items:stretch}
+ body:not(.dash) .quickbar :is(button,#contact){font:700 clamp(10.5px,2.9vw,12px)/1.1 system-ui;color:white;white-space:normal;grid-template-rows:24px auto;gap:3px;min-height:49px;padding:3px 0 0;align-items:start;border-radius:12px;flex:1;letter-spacing:-.02em}
+ body:not(.dash) .quickbar #contact{flex:1;position:relative;inset:auto}
+ body:not(.dash) .quickbar :is(button,#contact) svg{height:24px;width:24px}
+ .quickbar #contact.unread::after{content:"";position:absolute;top:2px;left:calc(50% + 7px);width:9px;height:9px;background:#a4e6ff;border:2px solid #064584;border-radius:50%}
  body:not(.dash) .quickbar :is(button,#contact):active,body:not(.dash) .quickbar button[aria-pressed=true]{background:#ffffff24}
  .quickbar .quick-count:not([hidden]){background:#c0edff;color:#052e57;height:18px;min-width:18px;font-size:11px;left:calc(50% + 8px)}
 }
@@ -996,8 +997,15 @@ quickbar.setAttribute('role','navigation')
 quickbar.setAttribute('aria-label','Accesos de la tienda')
 quickbar.innerHTML='<button data-action="reset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-8 9 8v11h-6v-7H9v7H3Z"/></svg>Inicio</button><button data-action="favlist" aria-pressed="false">'+ico('heart')+'Favoritos</button><button data-action="bag">'+ico('bag')+'Mi carrito<span class="quick-count" hidden></span></button><button data-action="browser-tools"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>Más</button>'
 const chatAnchor=$('contact').parentNode.insertBefore(document.createComment('contact'),$('contact'))
+function setChatLabel(unread){
+ const chat=$('contact')
+ chat.classList.toggle('unread',unread)
+ chat.setAttribute('aria-label',unread?'Chat · Nueva respuesta':'Chat · Habla con nosotros')
+ chat.lastChild.nodeValue=mobileNav.matches?'Chat':unread?'Nueva respuesta':'Habla con nosotros'
+}
 function layoutNav(){
  if(admin)return
+ setChatLabel($('contact').classList.contains('unread'))
  if(mobileNav.matches){document.body.append(quickbar);quickbar.insertBefore($('contact'),quickbar.lastElementChild)}
  else{chatAnchor.after($('contact'));quickbar.remove()}
 }
@@ -1441,7 +1449,7 @@ function drawLog(data){
  const el=$('chatlog');if(!el||!dlg.open)return
  if(el.dataset.last===String(data.at(-1)?.id||0))return
  el.dataset.last=data.at(-1)?.id||0
- if(!admin){save('readMsg',Number(el.dataset.last));$('contact').lastChild.nodeValue='Habla con nosotros'}
+ if(!admin){save('readMsg',Number(el.dataset.last));setChatLabel(false)}
  const human=data.slice().reverse().find(m=>[1,2,5].includes(m.agent))
  const handoff=human&&(human.agent===5||Date.now()-human.ts<1800000)
  if($('chatHelp'))$('chatHelp').hidden=!!handoff
@@ -1488,7 +1496,7 @@ setInterval(async()=>{
  if(admin||document.hidden||dlg.open||!read('customer',''))return
  visitor=read('visitor','')
  if(!visitor)return
- try{const last=(await api('chat')).at(-1);if(last?.agent&&last.id>read('readMsg',0))$('contact').lastChild.nodeValue='Nueva respuesta'}catch{}
+ try{const last=(await api('chat')).at(-1);if(last?.agent&&last.id>read('readMsg',0))setChatLabel(true)}catch{}
 },15000)
 setInterval(refreshLog,4500)
 setInterval(checkInbox,3500)
