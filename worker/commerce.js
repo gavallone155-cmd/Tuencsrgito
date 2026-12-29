@@ -38,6 +38,7 @@ function shopProof(value){
  return {type:match[1],data:match[2]}
 }
 
+const reviewPurchase="SELECT 1 FROM review_purchases p,json_each(p.items) j WHERE p.buyer=? AND json_extract(j.value,'$.id')=? LIMIT 1"
 async function commerceRoute(request,env,url,staff,ctx){
  const path=url.pathname.slice('/api/shop/'.length),db=env.DB
  if(request.method==='GET'&&path==='quote')return json(await onlineQuote(db,url.searchParams.get('bag')==='1'))
@@ -59,6 +60,17 @@ async function commerceRoute(request,env,url,staff,ctx){
  }
  const token=request.headers.get('cookie')?.match(/(?:^|;\s*)__Host-encarguito-shop=([a-f0-9]{64})(?:;|$)/)?.[1]
  const customer=token?await db.prepare('SELECT c.email,c.first_name,c.last_name FROM shop_sessions s JOIN shop_customers c ON c.email=s.email WHERE s.token_hash=? AND s.expires>?').bind(await sha(token),Date.now()).first()??null:null
+ if(request.method==='GET'&&path==='ratings'){
+  return json((await db.prepare('SELECT product,avg(stars) score,count(*) votes FROM verified_reviews GROUP BY product').all()).results)
+ }
+ if(request.method==='GET'&&path==='reviews'){
+  const product=url.searchParams.get('product'),offset=Number(url.searchParams.get('offset')||0)
+  if(!product||product.length>150||!Number.isSafeInteger(offset)||offset<0)return fail()
+  const eligible=!!customer&&!!await db.prepare(reviewPurchase).bind(customer.email,product).first()
+  const mine=eligible?await db.prepare('SELECT stars,comment FROM product_reviews WHERE product=? AND email=?').bind(product,customer.email).first():null
+  const list=(await db.prepare('SELECT stars,comment,updated FROM verified_reviews WHERE product=? ORDER BY updated DESC,email LIMIT 11 OFFSET ?').bind(product,offset).all()).results
+  return json({signedIn:!!customer,eligible,mine,list:list.slice(0,10),more:list.length>10})
+ }
  if(request.method==='GET'&&path==='account'){
   const orders=customer?(await db.prepare('SELECT id,created,method,CASE WHEN EXISTS (SELECT 1 FROM sale_changes c WHERE c.sale_id=shop_orders.id AND c.action=\'void\') THEN \'cancelled\' ELSE status END AS status,(SELECT json_extract(value,\'$.state\') FROM shop_settings WHERE key=\'ruta7:\'||shop_orders.id) AS ruta7,total_cents,items FROM shop_orders WHERE customer_account=? ORDER BY created DESC LIMIT 50').bind(customer.email).all()).results:[]
   const rewards=customer?await db.prepare('SELECT points,earned_cents FROM loyalty_progress WHERE email=?').bind(customer.email).first():null
@@ -79,6 +91,20 @@ async function commerceRoute(request,env,url,staff,ctx){
  let a
  try{a=JSON.parse(await new Blob(chunks).text())}catch{return fail()}
  if(!a||typeof a!=='object')return fail()
+ if(path==='product-review'){
+  if(!customer)return fail('Inicia sesión para calificar.',401)
+  if(typeof a.product!=='string'||!a.product||a.product.length>150)return fail()
+  if(a.remove===true){
+   await db.prepare('DELETE FROM product_reviews WHERE product=? AND email=?').bind(a.product,customer.email).run()
+   return json({ok:true})
+  }
+  if(!Number.isInteger(a.stars)||a.stars<1||a.stars>5||typeof a.comment!=='string'||a.comment.length>500||a.comment.includes('\0'))return fail('Elige de una a cinco estrellas y escribe hasta 500 caracteres.')
+  const result=await db.prepare(`INSERT INTO product_reviews(product,email,stars,comment,updated)
+   SELECT ?,?,?,?,? WHERE EXISTS (${reviewPurchase})
+   ON CONFLICT(product,email) DO UPDATE SET stars=excluded.stars,comment=excluded.comment,updated=excluded.updated`)
+   .bind(a.product,customer.email,a.stars,a.comment.trim(),new Date().toISOString(),customer.email,a.product).run()
+  return result.meta.changes?json({ok:true}):fail('Necesitas una compra confirmada de este producto.',403)
+ }
  if(path==='store-profile'){
   if(!staff.owner)return fail('Acceso restringido.',403)
   const profile={deliverySettings:(await storeProfile(db)).deliverySettings||{}}

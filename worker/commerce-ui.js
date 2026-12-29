@@ -1,3 +1,64 @@
+let ratings=new Map(),ratingSeq=0
+async function loadRatings(){
+ const seq=++ratingSeq
+ try{
+  const rows=await api('shop/ratings')
+  if(seq!==ratingSeq||!Array.isArray(rows))return
+  ratings=new Map(rows.map(r=>[r.product,r]))
+  if(!admin)render()
+ }catch{if($('sort').value==='rated')toast('No se pudieron cargar las valoraciones.')}
+}
+function scoreBadge(id){
+ const r=ratings.get(id)
+ return r?'<span class="scoreBadge"><span aria-hidden="true">★</span> '+r.score.toFixed(1)+' / 5 · '+r.votes+(r.votes===1?' voto':' votos')+'</span>':''
+}
+function rankReviews(a,b){
+ const x=ratings.get(a.id),y=ratings.get(b.id)
+ return y.score-x.score||y.votes-x.votes
+}
+async function viewReviews(id){
+ const product=map[id]
+ modal('Reseñas','<strong>'+esc(product?.n||'Producto')+'</strong><div id="reviewBody" class="stack">Cargando…</div>'+(product?button('detail',id,'Ver producto','btn light'):''))
+ const box=$('reviewBody')
+ const fetchPage=offset=>api('shop/reviews?product='+encodeURIComponent(id)+'&offset='+offset)
+ try{
+  const data=await fetchPage(0)
+  if(!box.isConnected)return
+  const mine=data.mine
+  box.innerHTML=scoreBadge(id)+(data.eligible?`<form id="reviewForm" class="stack">
+   <b>${mine?'Editar mi reseña':'Califica tu compra'}</b>
+   <div class="starPick">${[1,2,3,4,5].map(n=>'<label><input type="radio" name="stars" required value="'+n+'" aria-label="'+n+' de 5" '+(mine?.stars===n?'checked':'')+'><span>★</span></label>').join('')}</div>
+   <textarea rows="3" maxlength="500" aria-label="Comentario opcional" placeholder="¿Qué te pareció? (opcional)">${esc(mine?.comment||'')}</textarea>
+   <small>Tu reseña será pública. Evita incluir datos personales. No mostramos tu nombre ni correo.</small>
+   <button type="submit" class="btn">${mine?'Guardar cambios':'Publicar reseña'}</button>
+   ${mine?'<button type="button" id="deleteReview" class="text">Eliminar mi reseña</button>':''}</form>`:data.signedIn?'<small>Solo puedes calificar productos de compras confirmadas vinculadas a tu cuenta.</small>':'<button class="btn" id="reviewLogin">Inicia sesión para calificar</button>')+'<div id="reviewList"></div><button class="text" id="moreReviews">Más reseñas</button>'
+  if($('reviewLogin'))$('reviewLogin').onclick=()=>showCustomerAccount()
+  const list=$('reviewList'),more=$('moreReviews')
+  let count=0
+  function append(page){
+   count+=page.list.length
+   list.insertAdjacentHTML('beforeend',page.list.map(r=>'<article class="buyerReview"><b aria-label="'+r.stars+' de 5">'+'★'.repeat(r.stars)+'☆'.repeat(5-r.stars)+'</b><small>Compra verificada · '+esc(r.updated.slice(0,10))+'</small><p>'+esc(r.comment)+'</p></article>').join('')||'<p>Todavía no hay reseñas.</p>')
+   more.hidden=!page.more
+  }
+  append(data)
+  more.onclick=async()=>{more.disabled=true;try{append(await fetchPage(count))}catch{more.textContent='Reintentar'}finally{more.disabled=false}}
+  const form=$('reviewForm')
+  if(!form)return
+  const paint=()=>form.querySelectorAll('input').forEach(i=>i.parentElement.classList.toggle('lit',+i.value<=+form.elements.stars.value))
+  paint();form.onchange=paint
+  async function saveReview(remove){
+   form.querySelectorAll('button').forEach(b=>b.disabled=true)
+   try{
+    await api('shop/product-review',{product:id,stars:+form.elements.stars.value,comment:form.querySelector('textarea').value,remove})
+    await loadRatings()
+    if(box.isConnected&&dlg.open)await viewReviews(id)
+   }catch(err){if(box.isConnected)$('error').textContent=err.message}
+   finally{form.querySelectorAll('button').forEach(b=>b.disabled=false)}
+  }
+  form.onsubmit=e=>{e.preventDefault();saveReview(false)}
+  if(mine)$('deleteReview').onclick=()=>{if(confirm('¿Eliminar tu reseña?'))saveReview(true)}
+ }catch{box.textContent='No pudimos cargar las reseñas. Intenta de nuevo.'}
+}
 let shopAccount=null, webOrderId=null, scanReader=null, scanRun=0
 const codeOf=item=>'TE-'+item.id.replaceAll('-','').slice(0,12).toUpperCase()
 const scannedKey=value=>{const code=String(value??'').trim().toUpperCase();return /^\d{8,14}$/.test(code)?code.replace(/^0+(?=\d)/,''):code}
@@ -29,7 +90,7 @@ function shelfCard(item,group){
  const reduction=item.promo?Math.round((1-item.promo/item.p)*100):0
  return '<article class="shelf-card">'+
   button('detail',item.id,'Ver '+item.n,'shelf-photo',productArtwork(item,"shelf"+group)+(reduction>0?'<span class="shelf-discount">−'+reduction+'%</span>':''))+
-  '<div class="shelf-copy">'+button('detail',item.id,item.n,'shelf-name')+
+  '<div class="shelf-copy">'+button('detail',item.id,item.n,'shelf-name')+scoreBadge(item.id)+
   '<div class="shelf-footer"><span>'+tilePrice(item)+'</span>'+button('add',item.id,'Añadir '+item.n+' a mi bolsa','shelf-add','+')+'</div></div></article>'
 }
 let shelfMarkup=''
@@ -40,12 +101,14 @@ function renderRails(list){
  if(!show)return
  const groups=[['Calzado',x=>x.c==='Calzado','Calzado'],['Skincare',x=>x.c==='Belleza'&&/crema|serum|sérum|limpia|protector|mascarilla|hidrat|toner|tónico|mixsoon|facial|skin/i.test(x.n+' '+(x.brand||'')),'Belleza'],...['Infantil','Ropa','Bolsos','Accesorios','Tecnología'].map(c=>[c,x=>x.c===c,c])]
  if(list.some(x=>x.promo))groups.unshift(['Ofertas destacadas',x=>x.promo,null])
+ if(list.some(x=>ratings.has(x.id)))groups.unshift(['Mejor valorados',x=>ratings.has(x.id),'rated'])
  const content=groups.map(([title,keep,target],group)=>{
-  const products=list.filter(keep).slice(0,10)
+  const pool=list.filter(keep);if(target==='rated')pool.sort(rankReviews)
+  const products=pool.slice(0,10)
   if(!products.length)return ''
   const paused=motionPreference.matches
   const playback=button('shelf-pause','',(paused?'Reanudar ':'Pausar ')+title,'shelf-arrow shelf-pause',paused?'▶':'Ⅱ')
-  return '<section class="category-shelf"><div class="shelf-title"><h2>'+title+'</h2><div>'+(target?button('cat',categories.indexOf(target),'Ver categoría','text'):button('offers','','Ver ofertas','text'))+button('shelf-prev','','Anterior','shelf-arrow','‹')+button('shelf-next','','Siguiente','shelf-arrow','›')+playback+'</div></div><div class="shelf-track" tabindex="0" aria-label="'+title+'">'+products.map(item=>shelfCard(item,group)).join('')+'</div></section>'
+  return '<section class="category-shelf"><div class="shelf-title"><h2>'+title+'</h2><div>'+(target==='rated'?button('rated-list','','Ver todos','text'):target?button('cat',categories.indexOf(target),'Ver categoría','text'):button('offers','','Ver ofertas','text'))+button('shelf-prev','','Anterior','shelf-arrow','‹')+button('shelf-next','','Siguiente','shelf-arrow','›')+playback+'</div></div><div class="shelf-track" tabindex="0" aria-label="'+title+'">'+products.map(item=>shelfCard(item,group)).join('')+'</div></section>'
  }).join('')
  if(content!==shelfMarkup){region.innerHTML=content;shelfMarkup=content}
 }
@@ -242,7 +305,7 @@ function fulfillment(order){
 let webOrders=[]
 function shopOrdersHTML(orders,review){
  const labels={pending:'Pendiente de revisión',confirmed:'Confirmado',rejected:'Rechazado',cancelled:'Anulado'}
- return orders.length?orders.map(order=>'<article class="web-order"><div class="row between"><b>'+esc(order.id.slice(0,8).toUpperCase())+' · '+usd(order.total_cents/100)+'</b><span>'+esc(labels[order.status])+'</span></div><small>'+esc(fmtDate(order.created))+' · '+fulfillment(order)+'</small>'+(review?'<p>'+esc(order.name)+' · '+esc(order.email)+'</p>':'')+'<ul>'+JSON.parse(order.items).map(line=>'<li>'+line.q+' × '+esc(line.name)+'</li>').join('')+'</ul>'+(review&&order.has_proof?'<a href="/api/shop/proof?id='+encodeURIComponent(order.id)+'" target="_blank" rel="noopener">Ver captura privada</a>':'')+(review&&order.status==='pending'?'<div class="row">'+button('web-confirm',order.id,order.has_proof?'Confirmar pago':'Registrar cobro','dashcta')+button('web-reject',order.id,'Rechazar','dashghost')+'</div>':'')+(review&&order.has_sale?'<div class="row">'+button('receipt',order.id,'Ver comprobante','dashghost')+'</div>':'')+'</article>').join(''):'<p>Aún no hay pedidos.</p>'
+ return orders.length?orders.map(order=>'<article class="web-order"><div class="row between"><b>'+esc(order.id.slice(0,8).toUpperCase())+' · '+usd(order.total_cents/100)+'</b><span>'+esc(labels[order.status])+'</span></div><small>'+esc(fmtDate(order.created))+' · '+fulfillment(order)+'</small>'+(review?'<p>'+esc(order.name)+' · '+esc(order.email)+'</p>':'')+'<ul>'+JSON.parse(order.items).map(line=>'<li>'+line.q+' × '+esc(line.name)+(!review&&order.status==='confirmed'?button('see-reviews',line.id,'Calificar','text'):'')+'</li>').join('')+'</ul>'+(review&&order.has_proof?'<a href="/api/shop/proof?id='+encodeURIComponent(order.id)+'" target="_blank" rel="noopener">Ver captura privada</a>':'')+(review&&order.status==='pending'?'<div class="row">'+button('web-confirm',order.id,order.has_proof?'Confirmar pago':'Registrar cobro','dashcta')+button('web-reject',order.id,'Rechazar','dashghost')+'</div>':'')+(review&&order.has_sale?'<div class="row">'+button('receipt',order.id,'Ver comprobante','dashghost')+'</div>':'')+'</article>').join(''):'<p>Aún no hay pedidos.</p>'
 }
 async function onlineOrders(){
  $('dashcontent').innerHTML='<section class="dsection">Cargando pedidos…</section>'
