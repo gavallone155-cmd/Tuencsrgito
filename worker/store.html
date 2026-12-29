@@ -577,6 +577,15 @@ body.dash:has(.pos-mode) #toast{bottom:auto;top:calc(12px + env(safe-area-inset-
 .dash #sidebar :focus-visible{outline:2px solid #125786;outline-offset:2px}
 
 @media(max-width:680px){.desktopMore{display:none!important}}
+@media(min-width:681px){
+ body:not(.dash) header .tools{gap:clamp(8px,1vw,18px);flex-shrink:0}
+ body:not(.dash) header .desktopMore,body:not(.dash) header #contact{position:relative;inset:auto;width:auto;height:40px;display:flex;align-items:center;gap:6px;padding:0 14px;border-radius:22px;font:700 14px system-ui;white-space:nowrap;box-shadow:none}
+ body:not(.dash) header .desktopMore{color:white;background:linear-gradient(115deg,#06284e,#0866ac)}
+ body:not(.dash) header #contact{background:#ffffffbf;color:#10365c;border:1px solid #b6d8ee}
+ body:not(.dash) header #contact svg{width:19px;height:19px}
+ body:not(.dash) header #contact.unread:after{content:"";position:absolute;right:0;top:0;width:10px;height:10px;border-radius:50%;background:#c83133;border:2px solid white}
+ body:not(.dash) header .search{min-width:0}
+}
 body.dash .desktopMore{display:none!important}
 #webCheckout{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
 #webCheckout :is(input,select,textarea),#shopAuth input{min-width:0;width:100%;max-width:100%;box-sizing:border-box;font-size:16px}
@@ -697,7 +706,7 @@ body.dash .desktopMore{display:none!important}
 #hero.motion[data-clip=kids]{background:linear-gradient(105deg,#fff3e9,#f9e1d2 73%,#f6daca)}
 #hero.motion[data-clip=toys]{background:radial-gradient(ellipse at 74% 55%,#f6fcff,#c2ddf6 42%,#eaf4ff 88%)}
 #hero.motion[data-clip=kids] .city{color:#844125}
-#hero.motion:is([data-clip=kids],[data-clip=toys]) #heroProduct:has(.giftStage){
+#hero.motion:is([data-clip=kids],[data-clip=toys]) #heroProduct:not([hidden]){
  inset:0 0 0 auto;height:100%;width:52%;background:none;box-shadow:none;overflow:visible;border-radius:0;animation:none;pointer-events:none}
 #hero .giftStage{stroke:none;width:100%;height:100%;overflow:visible}
 #hero .giftStage{position:relative;display:grid;place-items:center;isolation:isolate}
@@ -886,7 +895,7 @@ body.dash .desktopMore{display:none!important}
 <div class="bar"><span data-icon="pin"></span>Valera · Retira en el C.C. Lameda, local 10</div>
 <header class="wrap"><a class="logo" href="/"><i></i><div>Tu Encarguito</div></a>
 <label class="search"><span data-icon="search"></span><input id="q" type="search" placeholder="Busca productos, marcas o tallas" aria-label="Buscar productos"><button type="button" aria-label="Buscar" data-action="search" data-icon="search"></button></label>
-<div class="tools"><button class="icon desktopMore" data-action="browser-tools" aria-label="Más opciones">•••</button><button id="favorites" class="icon" aria-label="Favoritos" data-action="favlist"><i data-icon="heart"></i><span>Favoritos</span></button><button class="icon" data-action="bag" aria-label="Abrir bolsa"><i data-icon="bag"></i><span id="bagtitle">Mi bolsa</span><b class="count" id="count">0</b></button></div></header>
+<div class="tools"><button class="icon desktopMore" data-action="browser-tools" aria-label="Mi cuenta y más opciones">Mi cuenta</button><button id="favorites" class="icon" aria-label="Favoritos" data-action="favlist"><i data-icon="heart"></i><span>Favoritos</span></button><button class="icon" data-action="bag" aria-label="Abrir bolsa"><i data-icon="bag"></i><span id="bagtitle">Mi bolsa</span><b class="count" id="count">0</b></button></div></header>
 <main class="wrap"><nav id="cats" aria-label="Categorías"></nav>
 <div id="newYear" hidden><b>¡Feliz Año 2027!</b> Te desea Tu Encarguito</div>
 <section class="hero" id="hero" data-clip="welcome"><video playsinline muted loop hidden preload="metadata" id="featuredClip" aria-hidden="true"></video><div id="heroProduct"><img class="heroStill" src="/foto/cefe869e-eedb-5781-8927-dc39b126f189-vista-1" alt="Set de skincare Medicube"></div><div class="city">SKINCARE</div><h1>Bienvenidos a<br><em>Tu Encarguito</em></h1><a class="btn red" href="#shop">Ver catálogo</a><div class="slideControls"><button class="dot" aria-label="Banner 1" aria-pressed="true"></button><button class="dot" aria-label="Banner 2" aria-pressed="false"></button><button class="dot" aria-label="Banner 3" aria-pressed="false"></button><button id="heroPause" aria-label="Pausar banners">Ⅱ</button></div></section>
@@ -1037,23 +1046,28 @@ const amount=x=>'<span class="price">'+usd(price(x))+'</span>'+(x.promo?'<del>'+
 const stock=x=>x.stock===null?'Por confirmar':x.stock===0?'Agotado':admin?x.stock+' en stock':'Disponible'
 $('filterToggle').onclick=()=>{const b=$('filterToggle');b.setAttribute('aria-expanded',String(b.getAttribute('aria-expanded')!=='true'))}
 const mobileNav=matchMedia('(max-width:680px)')
+const compactSearch=matchMedia("(min-width:681px) and (max-width:1050px)")
+const searchHint=$("q").placeholder
+function fitSearchHint(){if(!admin)$("q").placeholder=compactSearch.matches?"Buscar":searchHint}
+compactSearch.addEventListener("change",fitSearchHint)
+fitSearchHint()
 const quickbar=document.createElement('div')
 quickbar.className='quickbar'
 quickbar.setAttribute('role','navigation')
 quickbar.setAttribute('aria-label','Accesos de la tienda')
 quickbar.innerHTML='<button data-action="reset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-8 9 8v11h-6v-7H9v7H3Z"/></svg>Inicio</button><button data-action="favlist" aria-pressed="false">'+ico('heart')+'Favoritos</button><button data-action="bag">'+ico('bag')+'Mi carrito<span class="quick-count" hidden></span></button><button data-action="browser-tools"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>Más</button>'
-const chatAnchor=$('contact').parentNode.insertBefore(document.createComment('contact'),$('contact'))
+const desktopTools=document.querySelector('header .tools')
 function setChatLabel(unread){
  const chat=$('contact')
  chat.classList.toggle('unread',unread)
  chat.setAttribute('aria-label',unread?'Chat · Nueva respuesta':'Chat · Habla con nosotros')
- chat.lastChild.nodeValue=mobileNav.matches?'Chat':unread?'Nueva respuesta':'Habla con nosotros'
+ chat.lastChild.nodeValue='Chat'
 }
 function layoutNav(){
  if(admin)return
  setChatLabel($('contact').classList.contains('unread'))
  if(mobileNav.matches){document.body.append(quickbar);quickbar.insertBefore($('contact'),quickbar.lastElementChild)}
- else{chatAnchor.after($('contact'));quickbar.remove()}
+ else{desktopTools.prepend($('contact'));quickbar.remove()}
 }
 layoutNav();mobileNav.addEventListener('change',layoutNav)
 const motionPreference=matchMedia('(prefers-reduced-motion: reduce)')
@@ -1579,8 +1593,8 @@ function availableSlide([,,,,media,id,still]){
  const product=map[id]
  return product&&product.stock!==0&&(still||media==='ellos'||product.img.includes('-vista-'))
 }
-function giftArtwork(x,kind){
- if(x.img!=='/foto/'+x.id)return productArtwork(x,'hero')
+// Las fotos de catálogo cambian independientemente del arte del banner.
+function giftArtwork(kind){
  if(kind==='kids')return '<div class="giftStage"><img class="subject" src="/media/set-peluche.webp" alt="Conjunto azul de bebé con osito de peluche"></div>'
  // Funko 82497, Marvel New Classics, box 1419. Keep the catalog photograph on the product page.
  return '<div class="giftStage figureStage"><img class="officialFigure" src="/media/funko-82497.webp" alt="Funko Pop! Capitán América 1419"></div>'
@@ -1597,7 +1611,7 @@ function slide(i){
  clip.pause();clip.hidden=!!still||(!id&&paused);h.dataset.clip=img
  const featured=$('heroProduct')
  featured.hidden=!still
- featured.innerHTML=img==='custom'?'<img alt="" src="'+esc(photoURL||originalPhoto(map[id].img))+'">':still?(id?(['kids','toys'].includes(img)?giftArtwork(map[id],img):productArtwork(map[id],"hero")):'<img class="heroStill" src="/foto/cefe869e-eedb-5781-8927-dc39b126f189-vista-1" alt="Set de skincare Medicube">'):''
+ featured.innerHTML=img==='custom'?'<img alt="" src="'+esc(photoURL||originalPhoto(map[id].img))+'">':still?(id?(['kids','toys'].includes(img)?giftArtwork(img):productArtwork(map[id],"hero")):'<img class="heroStill" src="/foto/cefe869e-eedb-5781-8927-dc39b126f189-vista-1" alt="Set de skincare Medicube">'):''
  h.classList.toggle('motion',!!id||img==='custom')
  h.style.backgroundImage=''
  if(!clip.hidden){

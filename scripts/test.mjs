@@ -76,6 +76,19 @@ const landing=await call('/',undefined,false)
 const storefrontSource=landing.split('<script>').at(-1).split('</script>')[0]
 assert.ok(storefrontSource.includes('viewReviews'))
 new (await import('node:vm')).Script(storefrontSource)
+// El arte por defecto sobrevive al cambio de galería. Una foto elegida en el panel tiene prioridad.
+const bannerCode=storefrontSource.slice(storefrontSource.indexOf('const originalSlides='),storefrontSource.indexOf('let index=0,paused'))+
+ storefrontSource.slice(storefrontSource.indexOf('function giftArtwork('),storefrontSource.indexOf('function slide(i)'))
+const bannerAPI=(await import('node:vm')).runInNewContext(bannerCode+';({originalSlides,defaultBanner,toSlide,giftArtwork})')
+for(const [key,file] of [[6,'funko-82497.webp'],[4,'set-peluche.webp']]){
+ const entry=bannerAPI.defaultBanner(bannerAPI.originalSlides[key],key)
+ const media=bannerAPI.toSlide(entry)[4]
+ const artwork=bannerAPI.giftArtwork(media)
+ assert.ok(artwork.includes('/media/'+file))
+ if(key===6)assert.match(artwork,/figureStage/)
+ assert.equal(bannerAPI.toSlide({...entry,photo:'/foto/otra'})[4],'custom')
+ assert.equal(bannerAPI.toSlide({...entry,id:'otro'})[4],'custom')
+}
 console.log('OK: storefront script syntax with reviews')
 assert.equal((landing.match(/<img fetchpriority="high"/g)||[]).length,8)
 assert.ok(landing.includes('/foto/hero?v=4'))
