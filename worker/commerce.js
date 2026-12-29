@@ -74,7 +74,18 @@ async function commerceRoute(request,env,url,staff,ctx){
  if(request.method==='GET'&&path==='account'){
   const orders=customer?(await db.prepare('SELECT id,created,method,CASE WHEN EXISTS (SELECT 1 FROM sale_changes c WHERE c.sale_id=shop_orders.id AND c.action=\'void\') THEN \'cancelled\' ELSE status END AS status,(SELECT json_extract(value,\'$.state\') FROM shop_settings WHERE key=\'ruta7:\'||shop_orders.id) AS ruta7,total_cents,items FROM shop_orders WHERE customer_account=? ORDER BY created DESC LIMIT 50').bind(customer.email).all()).results:[]
   const rewards=customer?await db.prepare('SELECT points,earned_cents FROM loyalty_progress WHERE email=?').bind(customer.email).first():null
-  return json({customer,orders,policy:customer?await rewardPolicy(db):null,balance:await walletBalance(db,customer?.email),points:rewards?.points??0,earned:rewards?.earned_cents??0})
+  let profile
+  if(customer&&(url.searchParams.has('profile')||url.searchParams.has('delivery'))){
+   const full=url.searchParams.has('profile')
+   const saved=await db.prepare('SELECT places,revision,joined'+(full?',avatar':'')+' FROM customer_profiles WHERE email=?').bind(customer.email).first()
+   profile={places:JSON.parse(saved?.places||'[]'),revision:saved?.revision||0}
+   if(full){
+    profile.avatar=saved?.avatar||''
+    profile.joined=saved?.joined?.slice(0,10)||null
+    profile.orders=(await db.prepare('SELECT count(*) n FROM shop_orders WHERE customer_account=?').bind(customer.email).first()).n
+   }
+  }
+  return json({profile,customer,orders,policy:customer?await rewardPolicy(db):null,balance:await walletBalance(db,customer?.email),points:rewards?.points??0,earned:rewards?.earned_cents??0})
  }
  if(request.method!=='POST'||request.headers.get('origin')!==url.origin||request.headers.get('content-type')!=='application/json')return fail('Acceso restringido.',403)
  if(+(request.headers.get('content-length')||0)>1000000)return fail('El comprobante es demasiado grande.',413)
@@ -91,6 +102,30 @@ async function commerceRoute(request,env,url,staff,ctx){
  let a
  try{a=JSON.parse(await new Blob(chunks).text())}catch{return fail()}
  if(!a||typeof a!=='object')return fail()
+ if(path==='profile'){
+  if(!customer)return fail('Inicia sesión para guardar los cambios.',401)
+  if(!Number.isSafeInteger(a.revision)||a.revision<0||a.account!==customer.email)return fail('Vuelve a abrir tu perfil.',409)
+  const email=customer.email
+  const ops=[db.prepare('INSERT OR IGNORE INTO customer_profiles(email) VALUES(?)').bind(email)]
+  if(a.mode==='identity'){
+   if(!shopName(a.first_name)||!shopName(a.last_name))return fail('Escribe tu nombre y apellido.')
+   if(typeof a.avatar!=='string'||a.avatar.length>180000||a.avatar&&!/^data:image\/jpeg;base64,\/9j\/[a-zA-Z0-9+/]+={0,2}$/.test(a.avatar))return fail('Elige una foto válida.')
+   ops.push(db.prepare('UPDATE shop_customers SET first_name=?,last_name=? WHERE email=? AND EXISTS (SELECT 1 FROM customer_profiles WHERE email=? AND revision=?)').bind(a.first_name.trim(),a.last_name.trim(),email,email,a.revision))
+   ops.push(db.prepare('UPDATE customer_profiles SET avatar=?,revision=revision+1 WHERE email=? AND revision=?').bind(a.avatar,email,a.revision))
+  }else if(a.mode==='places'){
+   if(!Array.isArray(a.places)||a.places.length>10)return fail('Puedes guardar hasta 10 ubicaciones.')
+   const places=[]
+   for(const place of a.places){
+    const pin=shopPin(place)
+    if(!pin||!shopName(place.label)||typeof place.address!=='string'||place.address.trim().length<5||place.address.length>300||
+       typeof place.phone!=='string'||!/^\+?[0-9 ().-]{7,30}$/.test(place.phone)||place.phone.replace(/\D/g,'').length<7)return fail('Revisa el nombre, teléfono, dirección y punto en el mapa.')
+    places.push({...pin,label:place.label.trim(),phone:place.phone.trim(),address:place.address.trim()})
+   }
+   ops.push(db.prepare('UPDATE customer_profiles SET places=?,revision=revision+1 WHERE email=? AND revision=?').bind(JSON.stringify(places),email,a.revision))
+  }else return fail()
+  const results=await db.batch(ops)
+  return results.at(-1).meta.changes?json({ok:true}):fail('El perfil cambió. Vuelve a abrir Más antes de editar.',409)
+ }
  if(path==='product-review'){
   if(!customer)return fail('Inicia sesión para calificar.',401)
   if(typeof a.product!=='string'||!a.product||a.product.length>150)return fail()

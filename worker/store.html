@@ -828,12 +828,7 @@ body.dash .desktopMore{display:none!important}
  body:not(.dash) .quickbar :is(button,#contact):active,body:not(.dash) .quickbar button[aria-pressed=true]{background:#ffffff24}
  .quickbar .quick-count:not([hidden]){background:#c0edff;color:#052e57;height:18px;min-width:18px;font-size:11px;left:calc(50% + 8px)}
 }
-#modal:has([data-action="share-store"]){background:linear-gradient(140deg,#031e42,#075699);color:white;border:none}
-#modal:has([data-action="share-store"]) .circle{color:#063461;background:white}
 .dash #dashcontent .ledgerHero h2{margin:8px 0 18px;color:white;font-size:26px}
-#modal:has([data-action="share-store"]) #mtitle{color:white}
-#modal:has([data-action="share-store"]) .btn{border:1px solid #ffffff42;color:#fff;background:#ffffff12;min-height:50px;border-radius:13px}
-#modal:has([data-action="share-store"]) [data-action="shop-account"]{background:#dbf2ff;color:#08325e}
 #items .tile .item b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.3;min-height:2.6em;font-weight:600;overflow-wrap:anywhere}
 #items .tile .picture img:not(.capture){mix-blend-mode:normal;object-fit:contain;background:#f5f7fa}
 .dash .inventory-thumb,.dash .editor-photo-preview{background:#f4f8fc;border-radius:12px;overflow:hidden}
@@ -848,6 +843,44 @@ body.dash .desktopMore{display:none!important}
 .buyerReview p{white-space:pre-wrap}
 #reviewBody textarea{width:100%;font-size:16px;border:1px solid #adc5df;border-radius:12px;padding:10px}
 #reviewBody .btn,#modal .reviewOpen{background:#083e74;color:white;border-radius:12px;padding:12px}
+#modal:has(#customerHub){background:#f4f7fc;width:min(100%,490px);padding:0;color:#0c2d51;max-height:94dvh;box-shadow:0 18px 64px #031b3645}
+#modal:has(#customerHub)>.stack{gap:0;display:block}
+#modal:has(#customerHub) .modalHead{position:absolute;top:14px;right:14px;z-index:1}
+#modal:has(#customerHub) .circle{background:#ffffff20;color:#fff;border:1px solid #ffffff40}
+#modal:has(#customerHub) #mtitle{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#customerHub svg,.hubAvatar svg{display:block;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.hubTop{display:flex;gap:16px;align-items:center;padding:40px 59px 54px 20px;background:radial-gradient(circle at 100% 140%,#1a90e4,transparent 65%),linear-gradient(120deg,#041f45,#064b93);color:white}
+.hubTop strong{display:block;font-size:clamp(20px,5.6vw,26px);line-height:1.15;overflow-wrap:anywhere;letter-spacing:-.035em}
+.hubTop small{display:block;font-size:13px;line-height:1.4;color:#d1e9ff;margin-top:6px}
+.hubAvatar{width:72px;height:72px;display:grid;place-items:center;position:relative;border-radius:50%;background:#d8efff;color:#063f78;font-size:24px;font-weight:800;border:3px solid white;flex:none;padding:0}
+.hubAvatar img{width:100%;height:100%;border-radius:50%;object-fit:cover}
+#previewAvatar{margin:auto;width:106px;height:106px;box-shadow:0 3px 15px #10396020}
+.hubAvatar i{position:absolute;bottom:-3px;right:-4px;padding:5px;background:#fff;border-radius:50%}
+#customerHub .hubAvatar i svg{width:17px;height:17px}
+.hubBody{margin:-32px auto 0;padding:0 16px calc(17px + env(safe-area-inset-bottom))}
+.hubStats,.hubLogin{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.hubLogin{grid-template-columns:1fr 1fr;background:white;padding:10px;border-radius:16px}
+.hubLogin .btn{font-size:14px;padding:12px 5px}
+.hubGroup,.hubStat,.placeCard{background:white;box-shadow:0 4px 15px #032c570a;border:1px solid #e3ebf4;border-radius:17px}
+.hubStat{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:110px;padding:10px 3px;color:#0b539b}
+.hubStat b{font-size:clamp(17px,4.9vw,22px);color:#082b50;letter-spacing:-.04em;max-width:100%;overflow-wrap:anywhere}
+.hubStat span{font-size:12px;font-weight:650;color:#47617f}
+#customerHub h3{font-size:14px;font-weight:700;color:#536d8c;margin:20px 4px 8px}
+.hubGroup{padding:0 14px}
+.hubRow,.hubExit{display:flex;align-items:center;width:100%;gap:13px;text-align:left;padding:15px 0;font:650 16px/1.25 system-ui;color:#112e51}
+.hubRow+.hubRow{border-top:1px solid #e8eff6}
+.hubRow svg{color:#1563ad}
+.hubRow span{flex:1}
+.hubRow small{font-size:13px;color:#36668c}
+.hubRow i{font:22px/1 system-ui;color:#6f8baa}
+.hubRow:active,.hubStat:active{background:#e7f3ff}
+.hubExit{justify-content:center;color:#a93345;margin-top:10px}
+.placeCard{padding:16px;overflow-wrap:anywhere;line-height:1.55}
+.placeCard small{display:block;margin:3px 0 12px}
+#placeEditor :is(input,textarea),#shopIdentity input,#savedPlace{width:100%;min-width:0;font-size:16px}
+#placeEditor label,#shopIdentity label{display:grid;gap:6px}
+@media(max-width:520px){#modal:has(#customerHub){width:100vw;max-width:100vw;max-height:100dvh;height:100dvh;border-radius:0}.hubTop{padding-top:calc(42px + env(safe-area-inset-top))}#modal:has(#customerHub) .modalHead{top:calc(14px + env(safe-area-inset-top))}}
+@media(max-width:355px){.hubBody{padding-inline:10px}.hubRow{font-size:15px}.hubTop{padding-left:13px;gap:10px}.hubAvatar{width:60px;height:60px}}
 </style>
 <div id="adminSplash" role="status"><img src="/app-icon-180.png?v=2" width="62" height="62" alt=""><span>Abriendo el panel de Tu Encarguito…</span></div>
 <div class="bar"><span data-icon="pin"></span>Valera · Retira en el C.C. Lameda, local 10</div>
@@ -1255,11 +1288,11 @@ document.addEventListener('click',async e=>{
  if(a==='staff-password'&&owner)return staffPassword()
  if(a==='wallet-add'&&owner)return walletAdd(id)
  if(a==='task-done'&&admin){await api('operations/task-done',{id});return tasksPage()}
- if(a==='shop-logout'){await api('shop/logout',{});return await showCustomerAccount()}
+ if(a==='shop-logout'){await api('shop/logout',{});shopAccount=null;return await openCustomerHub()}
  if(a==='shop-checkout')return await shopCheckout()
  if(a==='web-confirm'&&owner)return confirmOnlineOrder(id)
  if(a==='web-reject'&&owner){await api('shop/review',{id,status:'rejected'});return await onlineOrders()}
- if(a==='browser-tools'&&!admin)return modal('Más',button('shop-account','','Mi cuenta, puntos y billetera','btn')+button('customer-offers','','Avisos de ofertas','btn light')+button('share-store','','Compartir tienda','btn')+button('reload-store','','Recargar página','btn light'))
+ if(a==='browser-tools'&&!admin)return await openCustomerHub()
  if(a==='reload-store'&&!admin){location.reload();return}
  if(a==='refresh-panel'&&admin)return reloadCurrentPage()
  if(a==='share-store'&&!admin){

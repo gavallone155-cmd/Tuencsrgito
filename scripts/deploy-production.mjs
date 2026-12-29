@@ -94,6 +94,7 @@ await runD1({sql:"SELECT enabled,goal,per_usd,reward,revision FROM reward_policy
 await runD1({ sql: 'SELECT points, earned_cents FROM loyalty_progress LIMIT 0' });
 
 await applyMigration('drizzle/0017_product_reviews.sql');
+await applyMigration('drizzle/0018_customer_profiles.sql');
 const manifest = {};
 const filesByHash = new Map();
 for (const entry of await readdir(assetsDirectory, { recursive: true, withFileTypes: true })) {

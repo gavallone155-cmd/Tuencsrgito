@@ -22,6 +22,7 @@ sql.exec(fs.readFileSync('drizzle/0014_promotions_wallet_ops.sql','utf8'))
 sql.exec(fs.readFileSync('drizzle/0015_loyalty.sql','utf8'))
 sql.exec(fs.readFileSync('drizzle/0016_reward_settings.sql','utf8'))
 sql.exec(fs.readFileSync('drizzle/0017_product_reviews.sql','utf8'))
+sql.exec(fs.readFileSync('drizzle/0018_customer_profiles.sql','utf8'))
 const env={STORE_OWNER:'test@example.invalid',SETUP_TOKEN:'x'.repeat(40),AUTH_PEPPER:'y'.repeat(64),ASSETS:{fetch(req){let p=new URL(req.url).pathname;const f='dist/assets'+p;return fs.existsSync(f)?new Response(fs.readFileSync(f),{headers:{'content-type':'image/webp'}}):new Response(null,{status:404})}},DB:{prepare(s){
 const st=sql.prepare(s);let params=[]
 return {bind(...x){params=x;return this},all(){return {results:st.all(...params)}},first(){return st.get(...params)},run(){return {meta:st.run(...params)}}}
@@ -469,6 +470,28 @@ const shop=async(path,{body,cookie,status=200}={})=>{
 const shopper=await shop('register',{body:{first_name:'Ana',last_name:'Pérez',email:'ana@example.invalid',password:'test-account-password'}})
 const shopperCookie=shopper.headers.get('set-cookie').split(';')[0]
 assert.equal((await (await shop('account',{cookie:shopperCookie})).json()).customer.first_name,'Ana')
+const profileApi=async cookie=>(await shop('account?profile=1',{cookie})).json()
+const profileInput={mode:'identity',account:'ana@example.invalid',revision:0,avatar:'',first_name:'Anita',last_name:'Pérez'}
+await shop('profile',{body:profileInput,status:401})
+await shop('profile',{cookie:shopperCookie,body:{...profileInput,avatar:'data:image/svg+xml,abc'},status:400})
+const avatarSample='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2Q=='
+await shop('profile',{cookie:shopperCookie,body:{...profileInput,account:'another@example.invalid'},status:409})
+await shop('profile',{cookie:shopperCookie,body:{...profileInput,avatar:avatarSample}})
+assert.equal((await profileApi(shopperCookie)).profile.avatar,avatarSample)
+assert.ok((await profileApi(shopperCookie)).profile.joined)
+assert.equal((await profileApi(shopperCookie)).customer.first_name,'Anita')
+await shop('profile',{cookie:shopperCookie,body:profileInput,status:409})
+const homePlace={lat:9.33,lng:-70.61,phone:'04121234567',label:'Casa',address:'Calle de prueba'}
+const placeInput={mode:'places',account:profileInput.account,revision:1,places:[homePlace]}
+await shop('profile',{cookie:shopperCookie,body:{...placeInput,places:[{...homePlace,lat:123}]},status:400})
+await shop('profile',{cookie:shopperCookie,body:placeInput})
+assert.deepEqual((await profileApi(shopperCookie)).profile.places,[homePlace])
+assert.equal((await profileApi()).profile,undefined)
+assert.equal((await (await shop('account?delivery=1',{cookie:shopperCookie})).json()).profile.avatar,undefined)
+await shop('profile',{cookie:shopperCookie,body:{...placeInput,places:[],revision:2}})
+await shop('profile',{cookie:shopperCookie,body:{...profileInput,first_name:'Ana',revision:3}})
+assert.equal((await profileApi(shopperCookie)).profile.places.length,0)
+console.log('OK: private profile, delivery addresses, validation and stale edits')
 const purchasable=(await catalog()).find(item=>item.stock!==0)
 const onlineOrder={id:crypto.randomUUID(),lines:[{id:purchasable.id,q:1}],total:Math.round((purchasable.promo??purchasable.p)*100),method:'store'}
 await shop('order',{body:{...onlineOrder,total:1},cookie:shopperCookie,status:409})

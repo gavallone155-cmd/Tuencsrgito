@@ -121,8 +121,7 @@ async function showCustomerAccount(mode='login',after=null){
  if(mode==='login'){const data=await api('shop/account');shopAccount=data.customer
   if(shopAccount){
    if(after)return after()
-   modal('Mi cuenta','<p>'+esc(shopAccount.first_name+' '+shopAccount.last_name)+'</p><p><b>Billetera · '+usd(data.balance/100)+'</b></p><section class="loyalty-card"><h3>Mis puntos</h3><b>'+data.points+' de '+data.policy.goal+' puntos</b><progress max="'+data.policy.goal+'" value="'+Math.min(data.points,data.policy.goal)+'" aria-label="Progreso hacia la recompensa"></progress><p>'+rewardTerms(data.policy)+'</p><small>Ya has ganado '+usd(data.earned/100)+' en recompensas. Se acumulan los centavos. Se excluyen el envío y los pagos con saldo. Las anulaciones ajustan los puntos y las recompensas.</small></section><h3>Mis pedidos</h3><div id="shopHistory">'+shopOrdersHTML(data.orders,false)+'</div>'+button('shop-logout','','Cerrar sesión','btn light'))
-   return
+   return openCustomerHub()
   }
  }
  const register=mode==='register'
@@ -175,6 +174,7 @@ function pinMap(host,initial,origin,update){
   for(const im of tiles.querySelectorAll('img'))im.onerror=()=>{status.textContent='Mapa sin conexión. Puedes usar el GPS y escribir la dirección.'}
  }
  function setPoint(lat,lng){
+  if(!host.isConnected)return
   center=selected={lat:+lat.toFixed(6),lng:+lng.toFixed(6)}
   status.textContent='Punto marcado · '+selected.lat+', '+selected.lng
   draw();update(selected)
@@ -211,16 +211,16 @@ async function shopCheckout(){
  if(!entries().length)return showBag()
  modal('Finalizar pedido','<p id="checkoutWait">Preparando tu pedido…</p>'+button('bag','','Volver a la bolsa','text'))
  const wait=$('checkoutWait')
- let config,customer,balance,policy
- try{[{customer,balance,policy},config]=await Promise.race([Promise.all([api('shop/account'),api('shop/config')]),new Promise((_,reject)=>setTimeout(()=>reject(Error('Revisa la conexión e intenta de nuevo.')),12000))])}
+ let config,customer,balance,policy,profile
+ try{[{customer,balance,policy,profile},config]=await Promise.race([Promise.all([api('shop/account?delivery=1'),api('shop/config')]),new Promise((_,reject)=>setTimeout(()=>reject(Error('Revisa la conexión e intenta de nuevo.')),12000))])}
  catch(e){if(wait.isConnected)wait.textContent=e.message;return}
  if(!wait.isConnected||!dlg.open)return
  shopAccount=customer
  if(!customer)return showCustomerAccount('register',shopCheckout)
  webOrderId??=crypto.randomUUID()
- const shipping=!!delivery
+ const shipping=!!delivery,places=profile?.places||[]
  modal('Finalizar pedido','<form id="webCheckout"><p><b>Entrega y pago</b><br>'+esc(customer.first_name+' '+customer.last_name)+' · '+esc(customer.email)+'</p>'+
- (shipping?'<h3>Delivery a domicilio</h3><label>Teléfono o WhatsApp<input name="phone" type="tel" autocomplete="tel" required maxlength="30" minlength="7"></label><label>Dirección y punto de referencia<textarea name="address" required minlength="5" maxlength="300" rows="2" placeholder="Sector, calle, casa o edificio"></textarea></label><div class="pinBox" id="destinationMap"></div><small>Desde Las Acacias · $0,55 por km en línea recta, mínimo $1,50. La tienda confirma la cobertura antes del despacho.</small>':'<p>Retiro en C.C. Lameda, local 10</p>')+
+ (shipping?'<h3>Delivery a domicilio</h3>'+(places.length?'<label>Mis ubicaciones<select id="savedPlace"><option value="">Usar otra dirección</option>'+places.map((p,i)=>'<option value="'+i+'">'+esc(p.label)+' · '+esc(p.address.slice(0,35))+'</option>').join('')+'</select></label>':'')+'<label>Teléfono o WhatsApp<input name="phone" type="tel" autocomplete="tel" required maxlength="30" minlength="7"></label><label>Dirección y punto de referencia<textarea name="address" required minlength="5" maxlength="300" rows="2" placeholder="Sector, calle, casa o edificio"></textarea></label><div class="pinBox" id="destinationMap"></div><small>Desde Las Acacias · $0,55 por km en línea recta, mínimo $1,50. La tienda confirma la cobertura antes del despacho.</small>':'<p>Retiro en C.C. Lameda, local 10</p>')+
  '<small>'+rewardTerms(policy)+'</small>'+
  '<fieldset class="editor-options"><legend>Cupón y billetera</legend><label>Código de promoción<input name="promo" maxlength="24" autocapitalize="characters" autocomplete="off"></label><label><input type="checkbox" name="wallet" '+(balance>0?'':'disabled')+'> Usar billetera · '+usd(balance/100)+'</label><button id="applyCheckoutCredits" type="button" class="dashghost">Aplicar y actualizar total</button><small id="creditStatus" role="status"></small></fieldset>'+
  '<div id="paySummary" aria-live="polite"></div><label>Cómo quieres pagar<select name="method"><option value="store">'+(shipping?'Coordinar pago con la tienda':'Pagar en tienda al retirar')+'</option><option value="mobile">Pago móvil en Bs.</option><option value="transferBs">Transferencia en Bs.</option><option value="zelle">Zelle</option></select></label><div id="zelleProof" hidden><p id="paymentInfo"></p><div id="rateInfo" role="status"></div><label>Adjuntar captura del pago<input type="file" name="proof" accept="image/jpeg,image/png,image/webp"></label><small>La tienda verificará el abono antes de confirmar.</small></div><button class="btn red" type="submit">Enviar pedido</button></form>'+button('bag','','Volver a la bolsa','text'))
@@ -266,11 +266,32 @@ async function shopCheckout(){
   }catch(error){if(requested===sequence)creditStatus.textContent=error.message}
   finally{if(requested===sequence)applyCredits.disabled=false}
  }
- if(shipping)pinMap($('destinationMap'),null,config.origin,p=>{
-  point=p
-  const calc=deliveryPrice(config.origin,p)
-  fee=calc.fee;km=calc.km;invalidateCredits()
- })
+ if(shipping){
+  const select=$('savedPlace')
+  function mapDestination(saved){
+   const host=$('destinationMap')
+   const next=host.cloneNode(false)
+   host.replaceWith(next)
+   function recalculate(p){
+    if(!next.isConnected)return
+    point=shopPin(p)
+    const calc=deliveryPrice(config.origin,point)
+    fee=calc?.fee||0;km=calc?.km||0;invalidateCredits()
+   }
+   pinMap(next,shopPin(saved),config.origin,p=>{if(select)select.value='';recalculate(p)})
+   recalculate(saved)
+  }
+  mapDestination(null)
+  if(select){
+   select.onchange=()=>{
+    const saved=places[select.value]
+    form.elements.phone.value=saved?.phone||''
+    form.elements.address.value=saved?.address||''
+    mapDestination(saved)
+   }
+   for(const input of [form.elements.address,form.elements.phone])input.oninput=()=>select.value=''
+  }
+ }
  method.onchange=()=>{
   const pay=method.value!=='store';upload.value=''
   $('paymentInfo').textContent=(method.value==='zelle'?config.zelle:config.ves)||'Pide los datos de pago a la tienda por WhatsApp antes de transferir.'
@@ -649,3 +670,107 @@ setInterval(async()=>{
   }
  }catch{/* Retry on the next visible interval. */}finally{rutaRefreshing=false}
 },15000)
+
+Object.assign(dashIcons,{
+ profile:'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21a8 8 0 0 1 16 0',
+ pin:'M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13ZM15 9a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+ bell:'M4 17h16l-2-4V9a6 6 0 1 0-12 0v4ZM10 20q2 3 4 0',
+ send:'M12 15V2M7 7l5-5 5 5M6 10H4v11h16V10h-2',
+ refresh:'M20 10a8 8 0 1 0 0 5M20 4v6h-6',
+ camera:'M3 7h4l2-3h6l2 3h4v13H3ZM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
+ helpchat:'M21 11a9 9 0 0 1-12 9l-6 1 2-5a9 9 0 1 1 16-5ZM8 10h8m-8 4h5',
+ exit:'M11 3H4v18h7M9 12h12m-5-5 5 5-5 5'
+})
+function profileAvatar(c,photo){
+ return photo?'<img alt="Foto de perfil" src="'+esc(photo)+'">':c?esc((c.first_name[0]+c.last_name[0]).toUpperCase()):navIcon('profile')
+}
+const backProfile=()=>button('browser-tools','','Volver a mi cuenta','text')
+async function openCustomerHub(page='main'){
+ modal('Mi cuenta','<p id="hubWait">Cargando tu cuenta…</p>')
+ const wait=$('hubWait')
+ let d
+ try{d=await api('shop/account?profile=1')}catch{if(wait.isConnected)wait.innerHTML='No se pudo cargar el perfil. '+button('browser-tools','','Reintentar','text');return}
+ if(!dlg.open||!wait.isConnected)return
+ const c=shopAccount=d.customer,p=d.profile
+ if(c&&page==='places')return addressBook(d)
+ const row=(icon,label,action,detail='')=>button(action,'',label,'hubRow',navIcon(icon)+'<span>'+label+'</span>'+(detail?'<small>'+detail+'</small>':'')+'<i aria-hidden="true">›</i>')
+ const stat=(icon,value,label,action)=>button(action,'',label,'hubStat',navIcon(icon)+'<b>'+value+'</b><span>'+label+'</span>')
+ const joined=p?.joined?'Cliente desde '+new Date(p.joined+'T12:00:00Z').toLocaleDateString('es-VE',{month:'long',year:'numeric',timeZone:'UTC'}):'Cliente de Tu Encarguito'
+ const go=c?'hub-edit':'shop-account'
+ const identity='<div class="hubTop">'+button(go,'',c?'Cambiar foto':'Iniciar sesión','hubAvatar',profileAvatar(c,p?.avatar)+(c?'<i>'+navIcon('camera')+'</i>':''))+'<div><strong>'+ (c?esc(c.first_name+' '+c.last_name):'Te damos la bienvenida')+'</strong><small>'+(c?joined:'Inicia sesión para ver tus pedidos y puntos.')+'</small></div></div>'
+ const stats=c?'<div class="hubStats">'+stat('loyalty',d.points,'Mis puntos','hub-points')+stat('expenses',p.orders,'Pedidos','hub-orders')+stat('wallet',usd(d.balance/100),'Billetera','hub-wallet')+'</div>':'<div class="hubLogin">'+button('shop-account','','Iniciar sesión','btn')+button('shop-register','','Crear cuenta','btn light')+'</div>'
+ const main=c?'<h3>Mi cuenta</h3><div class="hubGroup">'+row('profile','Editar perfil','hub-edit')+row('pin','Mis ubicaciones','hub-places',p.places.length||'')+row('tasks','Mis pedidos','hub-orders')+'</div>':''
+ modal('Más','<div id="customerHub">'+identity+'<div class="hubBody">'+stats+main+'<h3>Beneficios</h3><div class="hubGroup">'+(c?row('loyalty','Puntos de fidelidad','hub-points')+row('wallet','Mi billetera','hub-wallet'):'')+row('coupons','Ver ofertas','hub-sale')+row('bell','Avisos de ofertas','customer-offers')+'</div><h3>Ayuda y tienda</h3><div class="hubGroup">'+row('helpchat','Chat en vivo','contact')+row('send','Compartir tienda','share-store')+row('refresh','Recargar página','reload-store')+'</div>'+(c?button('shop-logout','','Cerrar sesión','hubExit',navIcon('exit')+'Cerrar sesión'):'')+'</div></div>')
+ $('customerHub').onclick=e=>{
+  const a=e.target.closest('button')?.dataset.action
+  if(!a?.startsWith('hub-'))return
+  e.stopPropagation()
+  if(a==='hub-sale'){dlg.close();reset();$('sort').value='promo';render();$('shop').scrollIntoView();return}
+  if(a==='hub-edit')return editShopProfile(d)
+  if(a==='hub-places')return addressBook(d)
+  if(a==='hub-orders')return modal('Mis pedidos',backProfile()+'<div id="shopHistory">'+shopOrdersHTML(d.orders,false)+'</div>')
+  const points=a==='hub-points'
+  modal(points?'Mis puntos':'Mi billetera','<section class="loyalty-card"><h3>'+(points?'Puntos de fidelidad':'Saldo disponible')+'</h3>'+
+   (points?'<b>'+d.points+' de '+d.policy.goal+' puntos</b><progress max="'+d.policy.goal+'" value="'+Math.min(d.points,d.policy.goal)+'" aria-label="Progreso"></progress><p>'+rewardTerms(d.policy)+'</p><small>No cuentan el envío ni el importe pagado con saldo.</small>':'<b>'+usd(d.balance/100)+'</b><p>Al finalizar tu compra, selecciona «Usar billetera» y actualiza el total.</p>')+
+   '<p>Recompensas acumuladas · '+usd(d.earned/100)+'</p></section>'+backProfile())
+ }
+}
+async function saveShopProfile(d,change,form){
+ const controls=form.querySelectorAll('button')
+ controls.forEach(b=>b.disabled=true)
+ try{
+  await api('shop/profile',{...change,account:d.customer.email,revision:d.profile.revision})
+  if(form.isConnected&&dlg.open)await openCustomerHub(change.mode==='places'?'places':'main')
+ }catch(e){if(form.isConnected){$('error').textContent=e.message;controls.forEach(b=>b.disabled=false)}}
+}
+function editShopProfile(d){
+ const c=d.customer
+ let avatar=d.profile.avatar
+ modal('Editar perfil','<form id="shopIdentity" class="stack"><div class="hubAvatar" id="previewAvatar">'+profileAvatar(c,avatar)+'</div><label class="text center">Cambiar foto<input id="avatarFile" type="file" accept="image/*" hidden></label><button type="button" class="text" id="clearAvatar">Quitar foto</button><label>Nombre<input name="first_name" autocomplete="given-name" required maxlength="70" value="'+esc(c.first_name)+'"></label><label>Apellido<input name="last_name" autocomplete="family-name" required maxlength="70" value="'+esc(c.last_name)+'"></label><small>Tu foto solo aparece en tu cuenta.</small><button class="btn" type="submit">Guardar cambios</button></form>'+backProfile())
+ const form=$('shopIdentity'),file=$('avatarFile'),clear=$('clearAvatar'),submit=form.querySelector('[type=submit]')
+ const preview=()=>{clear.hidden=!avatar;$('previewAvatar').innerHTML=profileAvatar(c,avatar)}
+ preview()
+ clear.onclick=()=>{avatar='';file.value='';preview()}
+ file.onchange=async()=>{
+  const image=file.files[0]
+  if(!image)return
+  clear.disabled=submit.disabled=file.disabled=true;$('error').textContent=''
+  try{
+   if(image.size>16000000||!image.type.startsWith('image/'))throw Error()
+   const bitmap=await createImageBitmap(image)
+   try{
+    const canvas=document.createElement('canvas'),s=Math.min(bitmap.width,bitmap.height)
+    canvas.width=canvas.height=320
+    canvas.getContext('2d').drawImage(bitmap,(bitmap.width-s)/2,(bitmap.height-s)/2,s,s,0,0,320,320)
+    avatar=canvas.toDataURL('image/jpeg',.84)
+    if(form.isConnected)preview()
+   }finally{bitmap.close()}
+  }catch{if(form.isConnected)$('error').textContent='Usa una foto en JPG o PNG de hasta 16 MB.'}
+  finally{clear.disabled=submit.disabled=file.disabled=false}
+ }
+ form.onsubmit=e=>{e.preventDefault();if(!submit.disabled)saveShopProfile(d,{mode:'identity',avatar,first_name:form.elements.first_name.value,last_name:form.elements.last_name.value},form)}
+}
+function addressBook(d){
+ const places=d.profile.places
+ modal('Mis ubicaciones','<div id="addressBook" class="stack">'+(places.map((p,i)=>'<article class="placeCard"><b>'+esc(p.label)+'</b><p>'+esc(p.address)+'</p><small>'+esc(p.phone)+'</small><div class="row between"><button class="text" data-edit="'+i+'">Editar</button><button class="text" data-remove="'+i+'">Eliminar</button></div></article>').join('')||'<p>Guarda tu casa o trabajo para elegirlos al pedir delivery.</p>')+(places.length<10?'<button type="submit" class="btn" data-edit="-1">Añadir ubicación</button>':'')+'</div>'+backProfile())
+ const box=$('addressBook')
+ box.onclick=e=>{
+  const b=e.target.closest('button');if(!b)return
+  if(b.dataset.edit!=null)return placeEditor(d,+b.dataset.edit)
+  if(b.dataset.remove!=null&&confirm('¿Eliminar esta ubicación?'))saveShopProfile(d,{mode:'places',places:places.filter((_,i)=>i!==+b.dataset.remove)},box)
+ }
+}
+function placeEditor(d,index){
+ const places=d.profile.places,old=places[index]
+ let pin=shopPin(old)
+ modal(old?'Editar ubicación':'Añadir ubicación','<form class="stack" id="placeEditor"><label>Nombre del lugar<input name="label" placeholder="Casa, trabajo…" maxlength="70" required value="'+esc(old?.label||'')+'"></label><label>Teléfono<input name="phone" type="tel" required maxlength="30" value="'+esc(old?.phone||'')+'"></label><label>Dirección y referencia<textarea name="address" rows="2" required minlength="5" maxlength="300">'+esc(old?.address||'')+'</textarea></label><div class="pinBox" id="placeMap"></div><button class="btn" type="submit">Guardar ubicación</button></form><button class="text" id="placesBack">Volver a mis ubicaciones</button>')
+ $('placesBack').onclick=()=>addressBook(d)
+ pinMap($('placeMap'),pin,null,p=>pin=p)
+ $('placeEditor').onsubmit=e=>{
+  e.preventDefault()
+  if(!pin){$('error').textContent='Marca el punto en el mapa o usa tu ubicación actual.';return}
+  const item={...Object.fromEntries(new FormData(e.target)),...pin}
+  const updated=places.slice();updated[index<0?places.length:index]=item
+  saveShopProfile(d,{mode:'places',places:updated},e.target)
+ }
+}
