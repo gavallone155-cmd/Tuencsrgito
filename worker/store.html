@@ -704,10 +704,9 @@ body.dash .desktopMore{display:none!important}
 .giftStage .subject{transform-box:fill-box;transform-origin:center}
 @media(prefers-reduced-motion:no-preference){
  .giftStage .subject{animation:giftZoom 4.6s ease-in-out infinite}
- #hero[data-clip=toys] .giftStage .subject{transform-origin:center bottom;animation-name:figureZoom}
  #hero[data-paused] .giftStage .subject{animation-play-state:paused}
 }
-@keyframes figureZoom{50%{transform:scale(1.045)}}
+#hero .giftStage>img.officialFigure{mask-image:none;filter:drop-shadow(0 8px 7px #12396730)}
 @keyframes giftZoom{50%{transform:scale(1.065)}}
 </style>
 <div id="adminSplash" role="status"><img src="/app-icon-180.png?v=2" width="62" height="62" alt=""><span>Abriendo el panel de Tu Encarguito…</span></div>
@@ -1384,20 +1383,8 @@ function availableSlide([,,,,media,id,still]){
 function giftArtwork(x,kind){
  if(x.img!=='/foto/'+x.id)return productArtwork(x,'hero')
  if(kind==='kids')return '<div class="giftStage"><img class="subject" src="/media/set-peluche.webp" alt="Conjunto azul de bebé con osito de peluche"></div>'
- return `<svg class="giftStage" viewBox="0 0 400 400" role="img" aria-label="${esc(x.n)}">
- <defs>
- <linearGradient id="giftPlinth"><stop stop-color="#aac9ea"/><stop offset=".36" stop-color="#f6fcff"/><stop offset="1" stop-color="#8fb4d9"/></linearGradient>
- <radialGradient id="giftShadow"><stop stop-color="#254975" stop-opacity=".5"/><stop offset="1" stop-color="#254975" stop-opacity="0"/></radialGradient>
-
- </defs>
- <path d="M-24 365H424V430H-24Z" fill="url(#giftPlinth)"/>
- <ellipse cx="200" cy="365" rx="224" ry="25" fill="#e6f4ff"/>
- <ellipse cx="205" cy="363" rx="175" ry="17" fill="url(#giftShadow)"/>
- <g class="subject">
- <foreignObject x="82" y="30" width="236" height="332">
- <div xmlns="http://www.w3.org/1999/xhtml" style="width:236px;height:332px;overflow:hidden;border-radius:4px">
- <img alt="" src="${esc(originalPhoto(x.img))}" style="display:block;max-width:none;width:394px;height:525px;transform-origin:0 0;transform:matrix3d(0.8780700447,0.0233169040,0.0000000000,0.0001847599,-0.0332242720,0.8248354791,0.0000000000,-0.0002225877,0.0000000000,0.0000000000,1.0000000000,0.0000000000,-45.0758444014,-37.5285569905,0.0000000000,1.0000000000);filter:contrast(1.12) saturate(1.06)">
- </div></foreignObject></g></svg>`
+ // Funko 82497, Marvel New Classics, box 1419. Keep the catalog photograph on the product page.
+ return '<div class="giftStage"><img class="officialFigure" src="/media/funko-82497.webp" alt="Funko Pop! Capitán América 1419"></div>'
 }
 function slide(i){
  if(admin)return
@@ -1435,7 +1422,7 @@ function slide(i){
  const link=h.querySelector('a')
  if(!motionPreference.matches){
   for(const node of h.querySelectorAll('h1,.city,a,#heroProduct:not([hidden]),video:not([hidden])')){
-   if(!id)continue
+   if(!id||(img==='toys'&&node.id==='heroProduct'))continue
    const media=node.matches('video,img,#heroProduct')
    node.animate([{opacity:.2,translate:media?'16px 0':'0 8px'},{opacity:1,translate:'0 0'}],{duration:520,easing:'cubic-bezier(.22,.7,.25,1)'})
   }
