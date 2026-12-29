@@ -489,13 +489,53 @@ async function storeSettingsPage(){
  }catch(error){if(section==='store-settings')$('dashcontent').textContent=error.message}
 }
 
+function rutaLists(data){
+ const status={pendiente:'Esperando a Ruta 7',recibido:'Recibido por Ruta 7',asignado:'Conductor asignado',en_camino:'En camino',entregado:'Entregado',cancelado:'Cancelado'}
+ const shipments=data.manual.map(m=>'<article class="web-order"><strong>'+esc(m.destino.nombre)+' · '+esc(status[m.state])+'</strong><p>'+esc(m.destino.direccion)+'</p><small>'+esc(fmtDate(m.created))+' · '+esc(m.id.slice(7,15))+'</small></article>').join('')
+ const sales=data.sales.map(s=>'<article class="web-order"><strong>'+esc(s.referencia)+' · '+(s.anulada?'Anulada':usd(s.total))+'</strong>'+(!s.anulada&&s.netCents!=null?'<p>Neto estimado tras el 15 % · '+usd(s.netCents/100)+'</p>':'')+'<p>'+JSON.parse(s.items).map(i=>i.q+' × '+esc(i.n)).join('<br>')+'</p><small>'+esc(fmtDate(s.created))+'</small> '+button('receipt',s.id,'Ver comprobante','dashghost')+'</article>').join('')
+ return '<h3>Envíos manuales recientes</h3>'+(shipments||'<p>Aún no hay solicitudes.</p>')+'<h3>Ventas de Ruta 7</h3>'+(sales||'<p>Aún no se han recibido ventas.</p>')
+}
+function rutaRequest(pickup){
+ const id=crypto.randomUUID()
+ let point=null
+ modal('Solicitar envío','<form id="rutaDelivery" class="pinBox"><strong>Recoger en la tienda</strong><p>'+esc(pickup.direccion)+'</p><label>Quién recibe<input name="nombre" maxlength="70" required autocomplete="off"></label><label>Teléfono del destinatario<input name="telefono" type="tel" maxlength="30" required></label><label>Dirección y referencia<textarea name="direccion" required minlength="5" maxlength="300"></textarea></label><b>Marca el destino</b><div id="rutaMap" class="pinBox"></div><strong id="rutaEstimate"></strong><small>Envío sin cobro al destinatario. No registra otra venta. La tarifa es una estimación de la tienda.</small><button class="dashcta" id="rutaSubmit">Solicitar a Ruta 7</button><p id="rutaError" role="alert"></p></form>')
+ pinMap($('rutaMap'),null,pickup,p=>{
+  point=p
+  const q=deliveryPrice(pickup,p)
+  if($('rutaEstimate'))$('rutaEstimate').textContent=q.km+' km en línea recta · Estimado '+usd(q.fee/100)
+ })
+ $('rutaDelivery').onsubmit=async e=>{
+  e.preventDefault()
+  const submit=$('rutaSubmit'),error=$('rutaError')
+  if(!point){error.textContent='Marca el destino en el mapa.';return}
+  const destino={...point,...Object.fromEntries(new FormData(e.currentTarget))}
+  if(!confirm('¿Solicitar envío desde '+pickup.direccion+' hasta '+destino.direccion+'?'))return
+  submit.disabled=true
+  try{
+   await api('ruta7-admin',{action:'manual',retiro:pickup,destino,id})
+   if(submit.isConnected)dlg.close()
+   toast('Solicitud registrada. Esperando a Ruta 7.')
+   if(section==='ruta7')await rutaPage()
+  }catch(err){submit.disabled=false;error.textContent=err.message}
+ }
+}
 async function rutaPage(){
  const panel=$('dashcontent')
  panel.textContent='Consultando conexión…'
  try{
-  const {enabled}=await api('ruta7-admin')
+  const data=await api('ruta7-admin'),{enabled,market,pickup}=data
   if(section!=='ruta7')return
-  panel.innerHTML='<section class="dsection stack"><h2>'+(enabled?'Clave activa':'Sin activar')+'</h2><p>Al activar, Ruta 7 podrá consultar los nuevos pedidos con delivery después de confirmar el cobro. Compartirá el nombre, teléfono, ubicación y dirección de entrega. Cada envío se registra en Pedidos web.</p><p>Activa la clave cuando el servidor de Ruta 7 esté preparado. La tarifa sigue siendo la configurada en la tienda.</p><a href="/api/ruta7/v1" target="_blank" rel="noopener">Instrucciones para el desarrollador</a><a href="/api/ruta7/v1/ejemplo" target="_blank" rel="noopener">Ver ejemplo sin datos reales</a><button class="dashcta" id="rutaKey">'+(enabled?'Revocar clave':'Activar y generar clave')+'</button><p id="rutaNote" role="status"></p></section>'
+  panel.innerHTML='<section class="dsection stack"><h2>Recoger en la tienda</h2><p>'+esc(pickup.direccion)+'</p><div class="row" style="flex-wrap:wrap"><button id="rutaSend" class="dashcta" '+(enabled?'':'disabled')+'>Solicitar envío</button>'+button('dashnav','store-settings','Configurar salida','dashghost')+'</div><small>'+(enabled?'El seguimiento de los pedidos de la tienda está en Pedidos web.':'Primero activa la conexión con Ruta 7.')+'</small></section>'+
+   '<section class="dsection stack"><h2>Conexión con Ruta 7</h2><b>'+(enabled?'Clave activa':'Sin activar')+'</b><p>Al activar, Ruta 7 podrá consultar el nombre, teléfono y dirección de entregas manuales y pedidos nuevos con delivery cuyo cobro se haya confirmado.</p><button class="dashghost" id="rutaKey">'+(enabled?'Revocar clave':'Activar y generar clave')+'</button>'+
+   '<h3>Catálogo y ventas · '+(market?'Habilitado':'Deshabilitado')+'</h3><p>Ruta 7 recibe el catálogo y registra ventas pagadas. El precio y la oferta de cada unidad se dividen entre 0,85. Por ejemplo, $8,50 en tienda son $10,00 en Ruta 7. La caja conserva sus precios. Solo actívalo cuando Luis vincule esta tienda.</p><button id="rutaMarket" class="dashghost" '+(enabled?'':'disabled')+'>'+(market?'Desactivar':'Activar')+' catálogo y ventas</button><a href="/api/ruta7/v1" target="_blank" rel="noopener">Guía para Luis</a><a href="/api/ruta7/v1/ejemplo" target="_blank" rel="noopener">Ejemplo sin datos reales</a><p id="rutaNote" role="status"></p></section><section id="rutaLists" class="dsection stack">'+rutaLists(data)+'</section>'
+  $('rutaSend').onclick=()=>rutaRequest(pickup)
+  $('rutaMarket').onclick=async e=>{
+   if(!confirm(market?'¿Detener la conexión del catálogo y las ventas?':'¿Permitir que Ruta 7 consulte el catálogo y registre ventas que descuentan inventario?'))return
+   const btn=e.currentTarget
+   btn.disabled=true
+   try{await api('ruta7-admin',{action:'market',enabled:!market});if(section==='ruta7')await rutaPage()}
+   catch(err){btn.disabled=false;if($('rutaNote'))$('rutaNote').textContent=err.message}
+  }
   $('rutaKey').onclick=async e=>{
    const b=e.currentTarget
    if(!confirm(enabled?'Se detendrá la sincronización de Ruta 7. Los envíos abiertos se conservarán para la próxima conexión.':'¿Permitir que el servidor con esta clave reciba los nuevos deliveries confirmados y actualice su estado?'))return
@@ -522,6 +562,13 @@ async function rutaPage(){
 let rutaRefreshing=false
 setInterval(async()=>{
  if(document.hidden||rutaRefreshing)return
+ if(admin&&owner&&section==='ruta7'&&!dlg.open&&$('rutaLists')){
+  const el=$('rutaLists')
+  rutaRefreshing=true
+  try{const data=await api('ruta7-admin');if(el.isConnected)el.innerHTML=rutaLists(data)}
+  catch{if(el.isConnected)el.textContent='Sin conexión. Reintentando…'}finally{rutaRefreshing=false}
+  return
+ }
  const historyBox=$('shopHistory')
  const reviewing=admin&&owner&&section==='web-orders'&&!dlg.open
  if(!reviewing&&!(historyBox&&dlg.open))return
