@@ -57,7 +57,7 @@ assert.equal((await call('/api/sales')).length,1)
 console.log('OK: access, catalog, local images, promos, POS, idempotency, stock')
 assert.equal(new Set(list.map(x=>x.id)).size,803)
 assert.equal(new Set(list.map(x=>x.c)).size,9)
-assert.equal(list.flatMap(x=>x.extra).length,140)
+assert.equal(list.flatMap(x=>x.extra).length,141)
 for(const x of list.flatMap(x=>x.extra))await call(x)
 const readAsVisitor=await call('/api/catalog',undefined,false)
 assert.equal(readAsVisitor.admin,false)
@@ -70,7 +70,7 @@ await call('/api/sales',undefined,true,404)
 env.STORE_OWNER=prev
 await call('/api/product',{...p,id:null,stock:1,img:'https://example.com/test.webp',n:'Producto de prueba'})
 assert.equal((await catalog()).length,804)
-console.log('OK: 803 products, 9 categories, 140 extra photos, admin-only sales and editing')
+console.log('OK: 803 products, 9 categories, 141 extra photos, admin-only sales and editing')
 const landing=await call('/',undefined,false)
 const storefrontSource=landing.split('<script>').at(-1).split('</script>')[0]
 assert.ok(storefrontSource.includes('viewReviews'))
@@ -392,8 +392,8 @@ for(const file of ['wrangler.jsonc','wrangler.template.json']){
 }
 console.log('OK: custom domains declared in deployment configuration; HTTPS and www fallback')
 const views=JSON.parse(fs.readFileSync('worker/product-images.json'))
-assert.equal(Object.keys(views).length,33)
-assert.equal(Object.values(views).flatMap(x=>x.images).length,79)
+assert.equal(Object.keys(views).length,34)
+assert.equal(Object.values(views).flatMap(x=>x.images).length,80)
 for(const [id,v] of Object.entries(views)){
  const x=list.find(item=>item.id===id)
  assert.deepEqual([x.img,...x.extra],[...v.images,'/foto/'+id])
@@ -436,7 +436,7 @@ try{
  assert.equal((await authPost('/activate',{token:activation,password:pwd},'127.0.0.9')).status,403)
  assert.equal((await authPost('/login',{...recoverBody,password:pwd},'127.0.0.9')).status,303)
 }finally{globalThis.fetch=networkFetch}
-console.log('OK: 79 product views, 2 video clips, one-time recovery and email recipient restrictions (mock delivery)')
+console.log('OK: 80 product views, 2 video clips, one-time recovery and email recipient restrictions (mock delivery)')
 
 const originals=fs.readdirSync('worker/originals').filter(k=>k.endsWith('.webp'))
 assert.equal(originals.length,862)
