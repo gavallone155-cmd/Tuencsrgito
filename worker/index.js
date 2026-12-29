@@ -79,7 +79,10 @@ async function inventory(db){
   if(item.img===original)item.img=images[0]
   item.extra=[...new Set([...images,...(item.extra||[]),original])].filter(src=>src!==item.img)
   if(item.n==='Best solo 4 azul')item.n='Beats Solo 4 azul'
-  if(!item.brand)item.brand=new URL(productViews[id].page).hostname.includes('adidas.')?'ADIDAS':item.n.startsWith('Beats ')?'BEATS':''
+  if(!item.brand){
+   const host=new URL(productViews[id].page).hostname.replace(/^www\./,'')
+   item.brand=({'adidas.com':'ADIDAS','nike.com':'NIKE','reebok.com':'REEBOK','missmouths.com':"MISS MOUTH’S"})[host]||(item.n.startsWith('Beats ')?'BEATS':'')
+  }
  }
  const campaign=await getCampaign(db),today=campaignDay()
  if(campaign.start<=today&&campaign.end>=today){
@@ -392,7 +395,7 @@ const storeHandler={async fetch(request,env,ctx){
   if(path==='/api/catalog'){
    const banners=await bannerConfig(db)
    const {version:baseVersion}=await db.prepare("SELECT version||'-'||coalesce((SELECT json_extract(value,'$.revision') FROM shop_settings WHERE key='campaign'),'')||'-'||? AS version FROM catalog_version WHERE id=1").bind(campaignDay()).first()
-   const version=baseVersion+(banners.revision?'-'+banners.revision:'')
+   const version=baseVersion+'-photos'+Object.keys(productViews).length+(banners.revision?'-'+banners.revision:'')
    if(url.searchParams.get('since')===String(version))return json({version})
    const items=[...(await inventory(db)).values()]
    return json({version,banners:banners.rows?.filter(r=>r.on),admin,role:role||'',items:owner?items:items.map(({cost,rev,stock,barcode,...x})=>admin?{...x,rev,stock,barcode}:{...x,stock:stock===null?null:Math.min(stock,1)})})

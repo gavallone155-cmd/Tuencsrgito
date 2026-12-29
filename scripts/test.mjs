@@ -57,7 +57,7 @@ assert.equal((await call('/api/sales')).length,1)
 console.log('OK: access, catalog, local images, promos, POS, idempotency, stock')
 assert.equal(new Set(list.map(x=>x.id)).size,803)
 assert.equal(new Set(list.map(x=>x.c)).size,9)
-assert.equal(list.flatMap(x=>x.extra).length,115)
+assert.equal(list.flatMap(x=>x.extra).length,138)
 for(const x of list.flatMap(x=>x.extra))await call(x)
 const readAsVisitor=await call('/api/catalog',undefined,false)
 assert.equal(readAsVisitor.admin,false)
@@ -70,7 +70,7 @@ await call('/api/sales',undefined,true,404)
 env.STORE_OWNER=prev
 await call('/api/product',{...p,id:null,stock:1,img:'https://example.com/test.webp',n:'Producto de prueba'})
 assert.equal((await catalog()).length,804)
-console.log('OK: 803 products, 9 categories, 115 extra photos, admin-only sales and editing')
+console.log('OK: 803 products, 9 categories, 138 extra photos, admin-only sales and editing')
 const landing=await call('/',undefined,false)
 const storefrontSource=landing.split('<script>').at(-1).split('</script>')[0]
 assert.ok(storefrontSource.includes('viewReviews'))
@@ -392,12 +392,21 @@ for(const file of ['wrangler.jsonc','wrangler.template.json']){
 }
 console.log('OK: custom domains declared in deployment configuration; HTTPS and www fallback')
 const views=JSON.parse(fs.readFileSync('worker/product-images.json'))
-assert.equal(Object.keys(views).length,23)
-assert.equal(Object.values(views).flatMap(x=>x.images).length,54)
+assert.equal(Object.keys(views).length,32)
+assert.equal(Object.values(views).flatMap(x=>x.images).length,77)
 for(const [id,v] of Object.entries(views)){
  const x=list.find(item=>item.id===id)
  assert.deepEqual([x.img,...x.extra],[...v.images,'/foto/'+id])
  assert.equal(new URL(v.page).protocol,'https:')
+ if(v.sources){
+  assert.equal(v.sources.length,v.images.length)
+  for(const [idx,photo] of v.images.entries()){
+   assert.equal(new URL(v.sources[idx]).protocol,'https:')
+   const file=fs.readFileSync('dist/assets'+photo+'.webp')
+   assert.equal(file.toString('ascii',8,12),'WEBP')
+   assert.equal(file.readUInt32LE(4)+8,file.length)
+  }
+ }
 }
 for(const clip of ['solo4','runfalcon']){
  const r=await worker.fetch(new Request('https://test.invalid/media/'+clip+'.mp4'),env)
@@ -427,7 +436,7 @@ try{
  assert.equal((await authPost('/activate',{token:activation,password:pwd},'127.0.0.9')).status,403)
  assert.equal((await authPost('/login',{...recoverBody,password:pwd},'127.0.0.9')).status,303)
 }finally{globalThis.fetch=networkFetch}
-console.log('OK: 54 product views, 2 video clips, one-time recovery and email recipient restrictions (mock delivery)')
+console.log('OK: 77 product views, 2 video clips, one-time recovery and email recipient restrictions (mock delivery)')
 
 const originals=fs.readdirSync('worker/originals').filter(k=>k.endsWith('.webp'))
 assert.equal(originals.length,862)
