@@ -7,6 +7,43 @@ const validDay=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isF
 const categories=['Ropa','Calzado','Bolsos','Accesorios','Belleza','Infantil','Hogar','Tecnología','Otros']
 const barcodeKey=value=>{const code=String(value??'').trim().toUpperCase();return /^\d{8,14}$/.test(code)?code.replace(/^0+(?=\d)/,''):code}
 const campaignDay=()=>new Date(Date.now()-14400000).toISOString().slice(0,10)
+async function bannerConfig(db){
+ const row=await db.prepare("SELECT value FROM shop_settings WHERE key='banners'").first()
+ return row?JSON.parse(row.value):{revision:'',rows:null}
+}
+async function saveBanners(db,input){
+ const current=await bannerConfig(db)
+ if(input.revision!==current.revision)return fail('Los banners cambiaron. Vuelve a abrir Banners.',409)
+ if(!Array.isArray(input.rows)||!input.rows.length||input.rows.length>16)return fail('Puedes tener hasta 16 banners.')
+ const next={revision:crypto.randomUUID(),rows:[]},seen=new Set(),items=await inventory(db)
+ const photo=input.upload?decodeProductPhoto(input.upload):null,photoId=crypto.randomUUID()
+ if(input.upload&&!photo)return fail('Imagen inválida.')
+ for(const row of input.rows){
+  if(!row||!Number.isInteger(row.key)||row.key<0||row.key>15||seen.has(row.key)||typeof row.on!=='boolean')return fail()
+  seen.add(row.key)
+  const {key,on,id}=row
+  if(typeof id!=='string'||(id&&!items.has(id))||(!id&&![0,7].includes(key)&&!row.photo&&key!==input.uploadKey))return fail('Elige un producto o una foto.')
+  const clean={key,on,id}
+  for(const [field,max] of [['tag',24],['title',18],['second',18],['label',22]]){
+   const v=row[field]
+   if(typeof v!=='string'||v.length>max||(!v.trim()&&['title','label'].includes(field)))return fail('Revisa los textos del banner.')
+   clean[field]=v.trim()
+  }
+  if(photo&&key===input.uploadKey)clean.photo='/foto-producto/'+photoId
+  else if(row.photo){
+   if(row.photo!==current.rows?.find(r=>r.key===key)?.photo)return fail('Foto no válida.')
+   clean.photo=row.photo
+  }
+  next.rows.push(clean)
+ }
+ if(!next.rows.some(r=>r.on)||Array.from({length:8},(_,i)=>i).some(i=>!seen.has(i)))return fail('Mantén al menos un banner activo y conserva los originales.')
+ if(photo&&!seen.has(input.uploadKey))return fail()
+ const save=db.prepare("INSERT INTO shop_settings(key,value) VALUES('banners',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE json_extract(shop_settings.value,'$.revision')=?").bind(JSON.stringify(next),current.revision)
+ const statements=[save]
+ if(photo)statements.push(db.prepare("INSERT INTO product_photos SELECT ?,? WHERE EXISTS(SELECT 1 FROM shop_settings WHERE key='banners' AND json_extract(value,'$.revision')=?)").bind(photoId,photo,next.revision))
+ const [result]=await db.batch(statements)
+ return result.meta.changes?json(next):fail('Los banners cambiaron. Vuelve a abrir Banners.',409)
+}
 async function getCampaign(db){
  const row=await db.prepare("SELECT value FROM shop_settings WHERE key='campaign'").first()
  return row?JSON.parse(row.value):{revision:''}
@@ -331,11 +368,14 @@ const storeHandler={async fetch(request,env,ctx){
   if(path==='/admin'&&!admin)return new Response('Acceso reservado al equipo. Inicia sesión con el correo registrado por la tienda.',{status:403})
   if(path==='/'||path==='/admin')return new Response(path==='/'?await storefront(db).catch(()=>page.replace('<!--seo-home-meta-->',seoHomeMeta)):page.replace(/<!--store-intro-->[\s\S]*?<!--end-store-intro-->/,'').replace('name="apple-mobile-web-app-title" content="Tu Encarguito"', 'name="apple-mobile-web-app-title" content="Encarguito Admin"').replace('/manifest.webmanifest','/manifest.webmanifest?admin=1').replace('<!--seo-home-meta-->','<title>Administración · Tu Encarguito USA</title><meta name="robots" content="noindex,nofollow">'),{headers:{'content-type':'text/html;charset=utf-8','cache-control':'private,no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff',"content-security-policy":"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' https: data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'"}})
   if(path==='/api/catalog'){
-   const {version}=await db.prepare("SELECT version||'-'||coalesce((SELECT json_extract(value,'$.revision') FROM shop_settings WHERE key='campaign'),'')||'-'||? AS version FROM catalog_version WHERE id=1").bind(campaignDay()).first()
+   const banners=await bannerConfig(db)
+   const {version:baseVersion}=await db.prepare("SELECT version||'-'||coalesce((SELECT json_extract(value,'$.revision') FROM shop_settings WHERE key='campaign'),'')||'-'||? AS version FROM catalog_version WHERE id=1").bind(campaignDay()).first()
+   const version=baseVersion+(banners.revision?'-'+banners.revision:'')
    if(url.searchParams.get('since')===String(version))return json({version})
    const items=[...(await inventory(db)).values()]
-   return json({version,admin,role:role||'',items:owner?items:items.map(({cost,rev,stock,barcode,...x})=>admin?{...x,rev,stock,barcode}:{...x,stock:stock===null?null:Math.min(stock,1)})})
+   return json({version,banners:banners.rows?.filter(r=>r.on),admin,role:role||'',items:owner?items:items.map(({cost,rev,stock,barcode,...x})=>admin?{...x,rev,stock,barcode}:{...x,stock:stock===null?null:Math.min(stock,1)})})
   }
+  if(path==='/api/banners'&&owner)return json(await bannerConfig(db))
   if(path==='/api/campaign'&&owner)return json(await getCampaign(db))
   if(path==='/api/sales'&&owner)return json((await db.prepare('SELECT * FROM active_sales ORDER BY created DESC LIMIT 100').all()).results.map(saleForDisplay))
   return fail('No encontrado',404)
@@ -344,6 +384,7 @@ const storeHandler={async fetch(request,env,ctx){
  if(path==='/api/product'&&Number(request.headers.get('content-length'))>655000)return fail('La foto ocupa demasiado. Elige una imagen más pequeña.',413)
  const a=await request.json().catch(()=>null)
  if(!a)return fail()
+ if(path==='/api/banners')return owner?saveBanners(db,a):fail('Acceso restringido',403)
  if(path==='/api/chat'||path==='/api/reply'){
   const agent=path==='/api/reply'
   if(agent?!support:!hasKey)return fail('Acceso restringido',403)

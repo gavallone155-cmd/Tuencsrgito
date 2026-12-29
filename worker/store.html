@@ -699,8 +699,24 @@ body.dash .desktopMore{display:none!important}
 #hero.motion[data-clip=kids] .city{color:#844125}
 #hero.motion:is([data-clip=kids],[data-clip=toys]) #heroProduct:has(.giftStage){
  inset:0 0 0 auto;height:100%;width:52%;background:none;box-shadow:none;overflow:visible;border-radius:0;animation:none;pointer-events:none}
-#hero .giftStage{stroke:none;width:100%;height:100%;display:block;overflow:visible}
-#hero .giftStage>img{display:block;position:absolute;height:100%;width:auto;left:50%;translate:-50% 0;mask-image:linear-gradient(90deg,transparent,#000 9%,#000 94%,transparent)}
+#hero .giftStage{stroke:none;width:100%;height:100%;overflow:visible}
+#hero .giftStage{position:relative;display:grid;place-items:center;isolation:isolate}
+#hero .giftStage>img{display:block;position:static;width:100%;height:100%;min-height:0;object-fit:contain;mask-image:linear-gradient(90deg,transparent,#000 9%,#000 94%,transparent)}
+#hero .giftStage.figureStage{width:auto;aspect-ratio:1;max-width:100%;margin:auto}
+#hero .figureStage:before,#hero .figureStage:after{content:"";position:absolute;left:6%;width:88%;pointer-events:none}
+#hero .figureStage:before{top:85%;height:26%;border-radius:50% 50% 0 0 / 23% 23% 0 0;background:linear-gradient(95deg,#4e8bd1,#acd8ff 33%,#649ddf 78%,#3574bd)}
+#hero .figureStage:after{top:85%;height:12%;border-radius:50%;background:radial-gradient(ellipse at 50% 47%,#12458291,transparent 43%),linear-gradient(#8fc5f7,#d6f0ff);box-shadow:inset 0 -1px 1px #fff9}
+#hero .figureStage>img.officialFigure{position:absolute;top:3%;left:0;width:100%;height:99%;z-index:1;object-position:50% 50%}
+#hero.motion[data-clip=custom] #heroProduct{display:grid;place-items:center;background:transparent;box-shadow:none;animation:none}
+#hero.motion[data-clip=custom] img{width:100%;height:100%;min-height:0;object-fit:contain;border-radius:14px}
+.bnCard{display:grid;grid-template-columns:76px minmax(0,1fr);align-items:center;gap:12px;padding:14px 0;border-top:1px solid #dce7f3;overflow-wrap:anywhere}
+.bnCard img{width:76px;height:80px;object-fit:contain;background:#eef6ff;border-radius:12px}
+.bnActions{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
+.bnActions button{min-height:40px;padding:7px 12px;border-radius:10px;background:#e9f4ff;color:#0c406f;border:0;font-weight:bold}
+.bnActions button:disabled{opacity:.4}
+#bannerForm input,#bannerForm select{min-width:0;width:100%;max-width:100%;padding:11px;border:1px solid #b5cbde;border-radius:10px}
+#bannerForm label{display:grid;gap:5px;min-width:0}
+#bannerForm img{height:130px;width:100%;object-fit:contain;background:#eff6ff;border-radius:12px}
 .giftStage .subject{transform-box:fill-box;transform-origin:center}
 @media(prefers-reduced-motion:no-preference){
  .giftStage .subject{animation:giftZoom 4.6s ease-in-out infinite}
@@ -759,6 +775,8 @@ async function api(url,obj){
 }
 let catalogVersion=0, catalogRequest=0
 function useCatalog(data){
+ const refreshBanners=!!catalogVersion&&!admin
+ if(!admin)slides=data.banners?.length?data.banners.map(toSlide):originalSlides
  catalogVersion=data.version
  all=data.items
  map=Object.fromEntries(all.map(item=>[item.id,item]))
@@ -766,6 +784,7 @@ function useCatalog(data){
  for(const id in bag)if(!map[id]||(!admin&&map[id].stock===0))delete bag[id]
  counter()
  render()
+ if(refreshBanners)slide(0)
 }
 let syncing=false
 async function syncStore(){
@@ -822,7 +841,7 @@ async function load(){
  if(!admin){
   const banner=new URLSearchParams(location.search).get('banner')
   const target=banner==='tommy'?'ellos':banner==='peluche'?'kids':banner==='figuras'?'toys':''
-  slide(target?slides.findIndex(s=>s[4]===target):0)
+  slide(Math.max(0,slides.findIndex(s=>s[4]===target)))
   if(target)lastInteraction.set(hero,performance.now())
   pauseHero()
  }if(admin){buildDash();document.documentElement.classList.remove('openingAdmin');if(['home','sales','expenses','reports','payroll'].includes(section))refreshFinance()}
@@ -945,7 +964,7 @@ function render(){
  const q=norm($('q').value.trim()),sort=$('sort').value
  $('cats').innerHTML=categories.map((c,i)=>button('cat',i,c,cat===i&&!onlyFav?'on':'')).join('')+button('favlist','','Favoritos',onlyFav?'on':'')
  $('favorites').classList.toggle('active',onlyFav)
- $('hero').hidden=admin||!!q||cat>0||onlyFav||sort!=='rank'
+ $('hero').hidden=admin||!slides.some(availableSlide)||!!q||cat>0||onlyFav||sort!=='rank'
  $('heading').textContent=onlyFav?'Favoritos':q?'Resultados':cat?categories[cat]:admin?(section==='pos'?'Productos':'Inventario'):sort==='promo'?'Ofertas':'Nuestra selección'
  $('brands').hidden=admin||$('hero').hidden
  if($('storeIntro'))$('storeIntro').hidden=admin||$('hero').hidden||!!$('brand').value||!!$('size').value||!!$('budget').value
@@ -1361,7 +1380,7 @@ setInterval(async()=>{
 },15000)
 setInterval(refreshLog,4500)
 setInterval(checkInbox,3500)
-const slides=[
+const originalSlides=[
  ['SKINCARE','Bienvenidos a','Tu Encarguito','Ver catálogo','welcome','',true],
  ['PARA ELLAS','Estilo a','lunares','Ver top','ellas','7ce53e90-3cd6-5bf7-95b5-c0963f21d7e8',true],
  ['PARA ELLOS','Tommy','Hilfiger','Ver franela','ellos','fcd797a0-8cde-5011-b203-6cadd5de195b'],
@@ -1372,6 +1391,16 @@ const slides=[
  
  ['MODA','Tu estilo,','sin fronteras','Ver colección','hero?v=4','']
 ]
+let slides=originalSlides
+function defaultBanner(s,key){
+ const [tag,title,second,label,,id]=s
+ return {key,tag,title,second,label,id,on:true}
+}
+function toSlide(r){
+ const base=originalSlides[r.key]
+ const custom=r.photo||!base||base[5]!==r.id
+ return [r.tag,r.title,r.second,r.label,custom?'custom':base[4],r.id,custom?true:base[6],r.photo,r.key]
+}
 let index=0,paused=motionPreference.matches
 const hero=$('hero')
 const clip=$('featuredClip')
@@ -1384,7 +1413,7 @@ function giftArtwork(x,kind){
  if(x.img!=='/foto/'+x.id)return productArtwork(x,'hero')
  if(kind==='kids')return '<div class="giftStage"><img class="subject" src="/media/set-peluche.webp" alt="Conjunto azul de bebé con osito de peluche"></div>'
  // Funko 82497, Marvel New Classics, box 1419. Keep the catalog photograph on the product page.
- return '<div class="giftStage"><img class="officialFigure" src="/media/funko-82497.webp" alt="Funko Pop! Capitán América 1419"></div>'
+ return '<div class="giftStage figureStage"><img class="officialFigure" src="/media/funko-82497.webp" alt="Funko Pop! Capitán América 1419"></div>'
 }
 function slide(i){
  if(admin)return
@@ -1392,13 +1421,14 @@ function slide(i){
   if(availableSlide(slides[i]))break
   i=(i+1)%slides.length
  }
+ if(!availableSlide(slides[i])){hero.hidden=true;clip.pause();return}
  index=i
- const [tag,title,em,label,img,id,still]=slides[i],h=$('hero')
+ const [tag,title,em,label,img,id,still,photoURL]=slides[i],h=$('hero')
  clip.pause();clip.hidden=!!still||(!id&&paused);h.dataset.clip=img
  const featured=$('heroProduct')
  featured.hidden=!still
- featured.innerHTML=still?(id?(['kids','toys'].includes(img)?giftArtwork(map[id],img):productArtwork(map[id],"hero")):'<img class="heroStill" src="/foto/cefe869e-eedb-5781-8927-dc39b126f189-vista-1" alt="Set de skincare Medicube">'):''
- h.classList.toggle('motion',!!id)
+ featured.innerHTML=img==='custom'?'<img alt="" src="'+esc(photoURL||originalPhoto(map[id].img))+'">':still?(id?(['kids','toys'].includes(img)?giftArtwork(map[id],img):productArtwork(map[id],"hero")):'<img class="heroStill" src="/foto/cefe869e-eedb-5781-8927-dc39b126f189-vista-1" alt="Set de skincare Medicube">'):''
+ h.classList.toggle('motion',!!id||img==='custom')
  h.style.backgroundImage=''
  if(!clip.hidden){
   const tommy=img==='ellos'
@@ -1418,7 +1448,7 @@ function slide(i){
    if(tommy&&error.name!=='AbortError')fallback()
   })
  }
- h.querySelector('.city').textContent=tag;h.querySelector('h1').innerHTML=title+'<br><em>'+em+'</em>'
+ h.querySelector('.city').textContent=tag;h.querySelector('h1').innerHTML=esc(title)+(em?'<br><em>'+esc(em)+'</em>':'')
  const link=h.querySelector('a')
  if(!motionPreference.matches){
   for(const node of h.querySelectorAll('h1,.city,a,#heroProduct:not([hidden]),video:not([hidden])')){
@@ -1429,7 +1459,7 @@ function slide(i){
  }
  link.textContent=label;link.onclick=e=>{if(id){e.preventDefault();detail(map[id])}}
  h.querySelectorAll('.dot').forEach((b,j)=>{
-  b.hidden=!availableSlide(slides[j])
+  b.hidden=!slides[j]||!availableSlide(slides[j])
   b.setAttribute('aria-pressed',String(i===j))
  })
 }
@@ -1480,7 +1510,7 @@ function buildDash(){
  ['Vista general',owner?[['home','Resumen','home'],['ai','Encarguito AI','ai']]:[['ai','Encarguito AI','ai']]],
  ['Ventas y clientes',[['pos','Punto de venta','cash'],...(owner?[['sales','Ventas','cash'],['web-orders','Pedidos web','stock']]:[]),['customers','Clientes','people'],...(role!=='cashier'?[['orders','Pedidos por encargo','stock'],['accounts','Cuentas por cobrar','cash']]:[]),['cash','Caja','cash'],['billing','Facturación','cash']]],
  ['Productos y compras',[['stock','Inventario','stock']]],
- ...(owner?[['Promociones y clientes',[['coupons','Cupones','stock'],['wallet','Billeteras','cash'],['loyalty','Puntos de fidelidad','cash'],['offers','Enviar ofertas','chat']]]]:[]),
+ ...(owner?[['Promociones y clientes',[['banners','Banners','home'],['coupons','Cupones','stock'],['wallet','Billeteras','cash'],['loyalty','Puntos de fidelidad','cash'],['offers','Enviar ofertas','chat']]]]:[]),
  ['Equipo y avisos',[['tasks','Mis tareas','people'],['device-notifications','Notificaciones','chat']]],
  ...(owner?[['Finanzas y reportes',[['expenses','Gastos','cash'],['payroll','Pago de empleados','people'],['reports','Reportes y ganancias','home']]]]:[]),
  ...(role!=='cashier'?[['Equipo',[['chat','Mensajes','chat'],['store-settings','Configuración de la tienda','stock'],...(owner?[['team','Usuarios y roles','people']]:[])]]]:[])
@@ -1521,7 +1551,7 @@ function buildDash(){
  try{restored=sessionStorage.getItem('teRefreshSection');sessionStorage.removeItem('teRefreshSection')}catch{}
  const permitted=groups.flatMap(([,options])=>options.map(([key])=>key))
  if(!restored&&performance.getEntriesByType('navigation')[0]?.type==='reload')restored=history.state?.storeSection
- const notificationSections={avisos:'device-notifications',tasks:'tasks',chat:'chat','web-orders':'web-orders'}
+ const notificationSections={banners:'banners',avisos:'device-notifications',tasks:'tasks',chat:'chat','web-orders':'web-orders'}
  const followNotification=()=>{
   const next=notificationSections[location.hash.slice(1)]
   if(next&&permitted.includes(next)){
@@ -1535,7 +1565,7 @@ function buildDash(){
  if(!followNotification())switchDash(permitted.includes(restored)?restored:owner?'home':role==='manager'?'stock':'pos')
 }
 function switchDash(k){
- if(!admin||(!owner&&['home','sales','team','expenses','reports','web-orders','payroll','offers','wallet','loyalty','coupons'].includes(k))||(role==='cashier'&&['chat','orders','accounts','store-settings'].includes(k)))return
+ if(!admin||(!owner&&['home','sales','team','expenses','reports','web-orders','payroll','offers','wallet','loyalty','coupons','banners'].includes(k))||(role==='cashier'&&['chat','orders','accounts','store-settings'].includes(k)))return
  setMenuOpen(false)
  section=k
  try{history.replaceState({...history.state,storeSection:k},'')}catch{}
@@ -1544,7 +1574,7 @@ function switchDash(k){
  const fin=['home','sales','expenses','reports','payroll'].includes(k)
  $('dashMonth').hidden=!fin
  $('sidebar').querySelectorAll('.navbtn').forEach(x=>{x.classList.toggle('selected',x.dataset.id===k);if(x.dataset.id===k)x.closest('details').open=true})
- const labels={loyalty:['Puntos de fidelidad','Acumulación y canje en la billetera'],tasks:['Tareas','Asignaciones del equipo'],wallet:['Billeteras','Crédito para clientes registrados'],offers:['Enviar ofertas','Avisos a clientes suscritos'],coupons:['Cupones','Códigos y descuentos'], 'device-notifications':['Notificaciones','Activa los avisos en este dispositivo'],'store-settings':['Configuración de la tienda','Datos del negocio, comprobantes y Zelle'],'web-orders':['Pedidos web','Revisa pedidos y capturas de pago'],orders:['Pedidos por encargo','Compras de clientes, seguimiento de envíos y entregas'],accounts:['Cuentas por cobrar','Créditos y saldos de pedidos por encargo'],customers:['Clientes','Directorio de contactos de la tienda'],cash:['Caja','Cobros registrados por día y forma de pago'],billing:['Facturación','Comprobantes comerciales emitidos'],expenses:['Gastos','Registro de egresos del negocio'],payroll:['Pago de empleados','Sueldos, adelantos, bonos y comisiones'],reports:['Reportes y ganancias','Control financiero mensual'],ai:['Encarguito AI','Grupo interno y reportes automáticos'],home:['Resumen general','Control financiero de Tu Encarguito'],sales:['Ventas y gastos','Registro y seguimiento mensual'],pos:['Punto de venta','Registra productos y pagos recibidos'],stock:['Inventario','Catálogo y control de existencias'],chat:['Mensajes','Consultas de clientes'],team:['Equipo','Administra los accesos de tu tienda']}
+ const labels={banners:['Banners','Portada de la tienda'],loyalty:['Puntos de fidelidad','Acumulación y canje en la billetera'],tasks:['Tareas','Asignaciones del equipo'],wallet:['Billeteras','Crédito para clientes registrados'],offers:['Enviar ofertas','Avisos a clientes suscritos'],coupons:['Cupones','Códigos y descuentos'], 'device-notifications':['Notificaciones','Activa los avisos en este dispositivo'],'store-settings':['Configuración de la tienda','Datos del negocio, comprobantes y Zelle'],'web-orders':['Pedidos web','Revisa pedidos y capturas de pago'],orders:['Pedidos por encargo','Compras de clientes, seguimiento de envíos y entregas'],accounts:['Cuentas por cobrar','Créditos y saldos de pedidos por encargo'],customers:['Clientes','Directorio de contactos de la tienda'],cash:['Caja','Cobros registrados por día y forma de pago'],billing:['Facturación','Comprobantes comerciales emitidos'],expenses:['Gastos','Registro de egresos del negocio'],payroll:['Pago de empleados','Sueldos, adelantos, bonos y comisiones'],reports:['Reportes y ganancias','Control financiero mensual'],ai:['Encarguito AI','Grupo interno y reportes automáticos'],home:['Resumen general','Control financiero de Tu Encarguito'],sales:['Ventas y gastos','Registro y seguimiento mensual'],pos:['Punto de venta','Registra productos y pagos recibidos'],stock:['Inventario','Catálogo y control de existencias'],chat:['Mensajes','Consultas de clientes'],team:['Equipo','Administra los accesos de tu tienda']}
  $('dashTitle').textContent=labels[k][0];$('dashSub').textContent=labels[k][1]
  $('shop').hidden=!['pos','stock'].includes(k)
  $('cats').hidden=$('shop').hidden
@@ -1555,6 +1585,7 @@ function switchDash(k){
  if(k==='loyalty')return loyaltyPage()
  if(k==='wallet')return walletPage()
  if(k==='offers')return operationsOffersPage()
+ if(k==='banners')return bannersPage()
  if(k==='coupons')return promotionsPage()
  if(k==='device-notifications'){$('dashcontent').innerHTML='';return}
  if(k==='team')return inlineTeam()

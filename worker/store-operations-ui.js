@@ -129,3 +129,85 @@ async function loyaltyPage(){
   status.textContent='Reglas de fidelidad guardadas.'
  })
 }
+
+async function bannersPage(){
+ const panel=$('dashcontent')
+ panel.innerHTML='<p>Cargando banners…</p>'
+ let state,busy=false
+ try{state=await api('banners')}catch(e){panel.textContent=e.message;return}
+ const defaults=originalSlides.map(defaultBanner)
+ let rows=state.rows||defaults.slice()
+ const cover=r=>r.photo||(defaults[r.key]?.id===r.id&&({0:'/foto/cefe869e-eedb-5781-8927-dc39b126f189-vista-1',2:'/media/tommy-navy.webp',4:'/media/set-peluche.webp',6:'/media/funko-82497.webp',7:'/foto/hero?v=4'})[r.key])||map[r.id]?.img||'/foto/logo'
+ async function save(next,uploadKey,upload){
+  if(busy)return
+  busy=true
+  try{
+   state=await api('banners',{revision:state.revision,rows:next,uploadKey,upload})
+   rows=state.rows
+   if(section!=='banners')return
+   if(dlg.open)dlg.close()
+   draw()
+   toast('Portada actualizada')
+  }catch(e){
+   if(dlg.open&&$('bannerError'))$('bannerError').textContent=e.message
+   else toast(e.message)
+  }finally{busy=false}
+ }
+ function draw(){
+  if(section!=='banners')return
+  const visible=r=>r.on&&availableSlide(toSlide(r))
+  panel.innerHTML='<section class="dsection"><div class="row between"><h2>'+rows.filter(visible).length+' activos de '+rows.length+'</h2><button class="dashcta" id="newBanner" '+(rows.length>=16?'disabled':'')+'>+ Crear banner</button></div><p>Los cambios se publican al guardar. Los productos agotados se ocultan automáticamente.</p><div id="bannerList"></div></section>'
+  $('newBanner').onclick=()=>edit({key:Array.from({length:8},(_,i)=>8+i).find(k=>!rows.some(r=>r.key===k)),on:true,id:'',title:'',second:'',label:'Ver producto',tag:''})
+  rows.forEach((r,i)=>{
+   const card=document.createElement('div')
+   card.className='bnCard'
+   const status=!r.on?'Pausado':visible(r)?'Activo':!map[r.id]?'Sin producto':map[r.id].stock===0?'Agotado':'Sin imagen compatible'
+   card.innerHTML='<img src="'+esc(cover(r))+'" alt=""><div><small>'+String(i+1).padStart(2,'0')+' · '+status+'</small><h3>'+esc(r.title+' '+r.second)+'</h3><small>'+esc(r.id?map[r.id]?.n||'Revisar producto':'Catálogo')+'</small></div><div class="bnActions"></div>'
+   const add=(text,fn,disabled=false)=>{
+    const b=document.createElement('button');b.type='button';b.textContent=text;b.disabled=disabled
+    b.onclick=()=>{if(!busy)fn()}
+    card.lastElementChild.append(b)
+   }
+   add('Editar',()=>edit(r))
+   add(r.on?'Pausar':'Activar',()=>save(rows.map(x=>x===r?{...x,on:!r.on}:x)))
+   const move=j=>{const next=rows.slice();next.splice(i,1);next.splice(j,0,r);save(next)}
+   add('↑ Subir',()=>move(i-1),!i)
+   add('↓ Bajar',()=>move(i+1),i===rows.length-1)
+   if(r.key>=8)add('Eliminar',()=>{if(confirm('¿Eliminar este banner de la portada?'))save(rows.filter(x=>x!==r))})
+   $('bannerList').append(card)
+  })
+ }
+ function edit(row){
+  const draft={...row}
+  const field=(name,label,max,required=false)=>'<label>'+label+'<input name="'+name+'" maxlength="'+max+'" value="'+esc(row[name])+'" '+(required?'required':'')+'></label>'
+  modal(rows.includes(row)?'Editar banner':'Crear banner','<form id="bannerForm" class="stack">'+
+   '<img id="bannerPreview" src="'+esc(cover(row))+'" alt="Vista de la imagen">'+
+   field('tag','Texto superior',24)+field('title','Título',18,true)+field('second','Segunda línea',18)+field('label','Texto del botón',22,true)+
+   '<label>Buscar producto<input type="search" id="bannerSearch" placeholder="Marca o nombre"></label><label>Destino del botón<select id="bannerProduct"></select></label>'+
+   '<label>Cambiar imagen<input id="bannerFile" type="file" accept="image/jpeg,image/png,image/webp"></label><small>Usa una foto cuadrada. Si eliges otro producto se mostrará su foto. La imagen del inventario se conserva.</small>'+
+   '<button type="button" class="dashghost" id="bannerDefault">Usar imagen predeterminada</button><p role="alert" id="bannerError"></p><button class="dashcta">Guardar y publicar</button></form>')
+  const select=$('bannerProduct'),file=$('bannerFile'),preview=$('bannerPreview')
+  function options(){
+   const q=norm($('bannerSearch').value)
+   select.innerHTML='<option value="">Catálogo general</option>'+all.filter(x=>x.id===draft.id||norm(x.n+' '+x.brand).includes(q)).map(x=>'<option value="'+esc(x.id)+'">'+esc(x.n)+(x.stock===0?' · Agotado':'')+'</option>').join('')
+   select.value=draft.id
+  }
+  options()
+  $('bannerSearch').oninput=options
+  const reset=()=>{delete draft.photo;file.value='';preview.src=cover(draft)}
+  $('bannerDefault').onclick=reset
+  select.onchange=()=>{draft.id=select.value;reset()}
+  file.onchange=async()=>{try{if(file.files[0])preview.src=await prepareInventoryPhoto(file.files[0])}catch(e){file.value='';$('bannerError').textContent=e.message}}
+  $('bannerForm').onsubmit=async e=>{
+   e.preventDefault()
+   const submit=e.currentTarget.querySelector('.dashcta')
+   submit.disabled=true
+   try{
+    const next={...draft,...Object.fromEntries(new FormData(e.currentTarget))}
+    const upload=file.files[0]?await prepareInventoryPhoto(file.files[0]):undefined
+    await save(rows.includes(row)?rows.map(r=>r===row?next:r):[...rows,next],next.key,upload)
+   }catch(err){$('bannerError').textContent=err.message}finally{submit.disabled=false}
+  }
+ }
+ draw()
+}

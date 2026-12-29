@@ -24,7 +24,7 @@ sql.exec(fs.readFileSync('drizzle/0016_reward_settings.sql','utf8'))
 const env={STORE_OWNER:'test@example.invalid',SETUP_TOKEN:'x'.repeat(40),AUTH_PEPPER:'y'.repeat(64),ASSETS:{fetch(req){let p=new URL(req.url).pathname;const f='dist/assets'+p;return fs.existsSync(f)?new Response(fs.readFileSync(f),{headers:{'content-type':'image/webp'}}):new Response(null,{status:404})}},DB:{prepare(s){
 const st=sql.prepare(s);let params=[]
 return {bind(...x){params=x;return this},all(){return {results:st.all(...params)}},first(){return st.get(...params)},run(){return {meta:st.run(...params)}}}
-},batch(list){sql.exec('BEGIN');try{list.forEach(x=>x.run());sql.exec('COMMIT')}catch(err){sql.exec('ROLLBACK');throw err}}}}
+},batch(list){sql.exec('BEGIN');try{const results=list.map(x=>x.run());sql.exec('COMMIT');return results}catch(err){sql.exec('ROLLBACK');throw err}}}}
 const shaTest=s=>createHash('sha256').update(s).digest('hex')
 function testSession(user){
  const token=shaTest('test-session-'+user)
@@ -762,7 +762,7 @@ assert.ok(landing.includes('Pago de empleados')&&landing.includes('grid-auto-col
 console.log('OK: private employee payment ledger, expense integration, duplicate prevention and audited cancellation')
 
 assert.ok(landing.includes('Bienvenidos a<br><em>Tu Encarguito</em>'))
-assert.match(landing,/const slides=\[\s*\['SKINCARE','Bienvenidos a'/)
+assert.match(landing,/const originalSlides=\[\s*\['SKINCARE','Bienvenidos a'/)
 assert.ok(dashboard.includes('shade.onclick=()=>setMenuOpen(false)'))
 assert.ok(dashboard.includes('Volver al inventario')&&dashboard.includes('labelPreview'))
 assert.ok(dashboard.includes('matches.slice(offset,offset+pageSize)')&&dashboard.includes('pickPrevious'))
@@ -966,3 +966,21 @@ assert.equal((await rewardAccount()).points,prePolicy.points)
 assert.equal((await rewardAccount()).balance,prePolicy.balance)
 assert.equal(sql.prepare('SELECT count(*) n FROM reward_changes').get().n,2)
 console.log('OK: owner-only loyalty controls, cross-origin rejection, headers, rate changes, pause and historical reversal')
+
+const bannerRows=Array.from({length:8},(_,key)=>({key,on:true,id:beforePrice.items[0].id,tag:'TEST',title:'Título',second:'',label:'Abrir'}))
+const bannerDraft={rows:bannerRows,revision:''}
+for(const u of [null,'cash','employee']){
+ await visit(u,'banners',null,404)
+ await visit(u,'banners',bannerDraft,403)
+}
+await visit('test','banners',{...bannerDraft,rows:bannerRows.map(r=>({...r,on:false}))},400)
+const beforeBanners=await visit(null,'catalog')
+const savedBanner=await visit('test','banners',{...bannerDraft,upload:smallProductPhoto,uploadKey:3})
+assert.ok(savedBanner.rows[3].photo.startsWith('/foto-producto/'))
+await visit('sister','banners',bannerDraft,409)
+const nextBanners=await visit('sister','banners',{...savedBanner,rows:savedBanner.rows.slice().reverse().map(r=>({...r,on:r.key!==0}))})
+const liveBanners=await visit(null,'catalog?since='+beforeBanners.version)
+assert.equal(liveBanners.banners.length,7)
+assert.equal(liveBanners.banners[0].key,7)
+assert.equal((await visit('test','banners')).revision,nextBanners.revision)
+console.log('OK: owner-only banners, photo upload, revisions, reordering, visibility and catalog refresh')
