@@ -97,7 +97,8 @@ async function confirmWebSale(db, input, seller) {
   const sale=db.prepare('INSERT INTO sales (id,created,items,total,method,seller,margin,customer_json,payment_json,subtotal,discount,credit_due) SELECT ?,?,?,?,?,?,?,?,?,?,?,NULL WHERE '+stillPending)
     .bind(id,stamp,JSON.stringify(lines),total/100,method,seller,completeMargin?margin/100:null,JSON.stringify(customer),JSON.stringify(payment),subtotal/100,discount/100,id);
   try{
-    await db.batch([sale,...stockChanges,
+    const dispatch=shipping?[db.prepare("INSERT OR IGNORE INTO shop_settings(key,value) SELECT ?,? WHERE EXISTS(SELECT 1 FROM shop_settings WHERE key='ruta7_key') AND "+stillPending).bind('ruta7:'+id,JSON.stringify({state:'pendiente',address:payment.store.address||storeDefaults.address}),id)]:[]
+    await db.batch([sale,...stockChanges,...dispatch,
       db.prepare('INSERT INTO receipts(sale_id) SELECT ? WHERE '+stillPending).bind(id,id),
       db.prepare("UPDATE shop_orders SET status='confirmed',reviewed_by=?,reviewed_at=? WHERE id=? AND status='pending'").bind(seller,stamp,id),
     ]);

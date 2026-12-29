@@ -1508,7 +1508,7 @@ function buildDash(){
  const side=document.createElement('aside');side.id='sidebar'
  const groups=[
  ['Vista general',owner?[['home','Resumen','home'],['ai','Encarguito AI','ai']]:[['ai','Encarguito AI','ai']]],
- ['Ventas y clientes',[['pos','Punto de venta','cash'],...(owner?[['sales','Ventas','cash'],['web-orders','Pedidos web','stock']]:[]),['customers','Clientes','people'],...(role!=='cashier'?[['orders','Pedidos por encargo','stock'],['accounts','Cuentas por cobrar','cash']]:[]),['cash','Caja','cash'],['billing','Facturación','cash']]],
+ ['Ventas y clientes',[['pos','Punto de venta','cash'],...(owner?[['sales','Ventas','cash'],['web-orders','Pedidos web','stock'],['ruta7','Ruta 7 · Delivery','stock']]:[]),['customers','Clientes','people'],...(role!=='cashier'?[['orders','Pedidos por encargo','stock'],['accounts','Cuentas por cobrar','cash']]:[]),['cash','Caja','cash'],['billing','Facturación','cash']]],
  ['Productos y compras',[['stock','Inventario','stock']]],
  ...(owner?[['Promociones y clientes',[['banners','Banners','home'],['coupons','Cupones','stock'],['wallet','Billeteras','cash'],['loyalty','Puntos de fidelidad','cash'],['offers','Enviar ofertas','chat']]]]:[]),
  ['Equipo y avisos',[['tasks','Mis tareas','people'],['device-notifications','Notificaciones','chat']]],
@@ -1551,7 +1551,7 @@ function buildDash(){
  try{restored=sessionStorage.getItem('teRefreshSection');sessionStorage.removeItem('teRefreshSection')}catch{}
  const permitted=groups.flatMap(([,options])=>options.map(([key])=>key))
  if(!restored&&performance.getEntriesByType('navigation')[0]?.type==='reload')restored=history.state?.storeSection
- const notificationSections={banners:'banners',avisos:'device-notifications',tasks:'tasks',chat:'chat','web-orders':'web-orders'}
+ const notificationSections={ruta7:'ruta7',banners:'banners',avisos:'device-notifications',tasks:'tasks',chat:'chat','web-orders':'web-orders'}
  const followNotification=()=>{
   const next=notificationSections[location.hash.slice(1)]
   if(next&&permitted.includes(next)){
@@ -1565,7 +1565,7 @@ function buildDash(){
  if(!followNotification())switchDash(permitted.includes(restored)?restored:owner?'home':role==='manager'?'stock':'pos')
 }
 function switchDash(k){
- if(!admin||(!owner&&['home','sales','team','expenses','reports','web-orders','payroll','offers','wallet','loyalty','coupons','banners'].includes(k))||(role==='cashier'&&['chat','orders','accounts','store-settings'].includes(k)))return
+ if(!admin||(!owner&&['home','sales','team','expenses','reports','web-orders','payroll','offers','wallet','loyalty','coupons','banners','ruta7'].includes(k))||(role==='cashier'&&['chat','orders','accounts','store-settings'].includes(k)))return
  setMenuOpen(false)
  section=k
  try{history.replaceState({...history.state,storeSection:k},'')}catch{}
@@ -1574,7 +1574,7 @@ function switchDash(k){
  const fin=['home','sales','expenses','reports','payroll'].includes(k)
  $('dashMonth').hidden=!fin
  $('sidebar').querySelectorAll('.navbtn').forEach(x=>{x.classList.toggle('selected',x.dataset.id===k);if(x.dataset.id===k)x.closest('details').open=true})
- const labels={banners:['Banners','Portada de la tienda'],loyalty:['Puntos de fidelidad','Acumulación y canje en la billetera'],tasks:['Tareas','Asignaciones del equipo'],wallet:['Billeteras','Crédito para clientes registrados'],offers:['Enviar ofertas','Avisos a clientes suscritos'],coupons:['Cupones','Códigos y descuentos'], 'device-notifications':['Notificaciones','Activa los avisos en este dispositivo'],'store-settings':['Configuración de la tienda','Datos del negocio, comprobantes y Zelle'],'web-orders':['Pedidos web','Revisa pedidos y capturas de pago'],orders:['Pedidos por encargo','Compras de clientes, seguimiento de envíos y entregas'],accounts:['Cuentas por cobrar','Créditos y saldos de pedidos por encargo'],customers:['Clientes','Directorio de contactos de la tienda'],cash:['Caja','Cobros registrados por día y forma de pago'],billing:['Facturación','Comprobantes comerciales emitidos'],expenses:['Gastos','Registro de egresos del negocio'],payroll:['Pago de empleados','Sueldos, adelantos, bonos y comisiones'],reports:['Reportes y ganancias','Control financiero mensual'],ai:['Encarguito AI','Grupo interno y reportes automáticos'],home:['Resumen general','Control financiero de Tu Encarguito'],sales:['Ventas y gastos','Registro y seguimiento mensual'],pos:['Punto de venta','Registra productos y pagos recibidos'],stock:['Inventario','Catálogo y control de existencias'],chat:['Mensajes','Consultas de clientes'],team:['Equipo','Administra los accesos de tu tienda']}
+ const labels={ruta7:['Ruta 7 · Delivery','Conexión de pedidos confirmados'],banners:['Banners','Portada de la tienda'],loyalty:['Puntos de fidelidad','Acumulación y canje en la billetera'],tasks:['Tareas','Asignaciones del equipo'],wallet:['Billeteras','Crédito para clientes registrados'],offers:['Enviar ofertas','Avisos a clientes suscritos'],coupons:['Cupones','Códigos y descuentos'], 'device-notifications':['Notificaciones','Activa los avisos en este dispositivo'],'store-settings':['Configuración de la tienda','Datos del negocio, comprobantes y Zelle'],'web-orders':['Pedidos web','Revisa pedidos y capturas de pago'],orders:['Pedidos por encargo','Compras de clientes, seguimiento de envíos y entregas'],accounts:['Cuentas por cobrar','Créditos y saldos de pedidos por encargo'],customers:['Clientes','Directorio de contactos de la tienda'],cash:['Caja','Cobros registrados por día y forma de pago'],billing:['Facturación','Comprobantes comerciales emitidos'],expenses:['Gastos','Registro de egresos del negocio'],payroll:['Pago de empleados','Sueldos, adelantos, bonos y comisiones'],reports:['Reportes y ganancias','Control financiero mensual'],ai:['Encarguito AI','Grupo interno y reportes automáticos'],home:['Resumen general','Control financiero de Tu Encarguito'],sales:['Ventas y gastos','Registro y seguimiento mensual'],pos:['Punto de venta','Registra productos y pagos recibidos'],stock:['Inventario','Catálogo y control de existencias'],chat:['Mensajes','Consultas de clientes'],team:['Equipo','Administra los accesos de tu tienda']}
  $('dashTitle').textContent=labels[k][0];$('dashSub').textContent=labels[k][1]
  $('shop').hidden=!['pos','stock'].includes(k)
  $('cats').hidden=$('shop').hidden
@@ -1585,6 +1585,7 @@ function switchDash(k){
  if(k==='loyalty')return loyaltyPage()
  if(k==='wallet')return walletPage()
  if(k==='offers')return operationsOffersPage()
+ if(k==='ruta7')return rutaPage()
  if(k==='banners')return bannersPage()
  if(k==='coupons')return promotionsPage()
  if(k==='device-notifications'){$('dashcontent').innerHTML='';return}

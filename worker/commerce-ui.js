@@ -58,7 +58,7 @@ async function showCustomerAccount(mode='login',after=null){
  if(mode==='login'){const data=await api('shop/account');shopAccount=data.customer
   if(shopAccount){
    if(after)return after()
-   modal('Mi cuenta','<p>'+esc(shopAccount.first_name+' '+shopAccount.last_name)+'</p><p><b>Billetera · '+usd(data.balance/100)+'</b></p><section class="loyalty-card"><h3>Mis puntos</h3><b>'+data.points+' de '+data.policy.goal+' puntos</b><progress max="'+data.policy.goal+'" value="'+Math.min(data.points,data.policy.goal)+'" aria-label="Progreso hacia la recompensa"></progress><p>'+rewardTerms(data.policy)+'</p><small>Ya has ganado '+usd(data.earned/100)+' en recompensas. Se acumulan los centavos. Se excluyen el envío y los pagos con saldo. Las anulaciones ajustan los puntos y las recompensas.</small></section><h3>Mis pedidos</h3>'+shopOrdersHTML(data.orders,false)+button('shop-logout','','Cerrar sesión','btn light'))
+   modal('Mi cuenta','<p>'+esc(shopAccount.first_name+' '+shopAccount.last_name)+'</p><p><b>Billetera · '+usd(data.balance/100)+'</b></p><section class="loyalty-card"><h3>Mis puntos</h3><b>'+data.points+' de '+data.policy.goal+' puntos</b><progress max="'+data.policy.goal+'" value="'+Math.min(data.points,data.policy.goal)+'" aria-label="Progreso hacia la recompensa"></progress><p>'+rewardTerms(data.policy)+'</p><small>Ya has ganado '+usd(data.earned/100)+' en recompensas. Se acumulan los centavos. Se excluyen el envío y los pagos con saldo. Las anulaciones ajustan los puntos y las recompensas.</small></section><h3>Mis pedidos</h3><div id="shopHistory">'+shopOrdersHTML(data.orders,false)+'</div>'+button('shop-logout','','Cerrar sesión','btn light'))
    return
   }
  }
@@ -236,7 +236,8 @@ async function shopCheckout(){
 function fulfillment(order){
  const info=JSON.parse(order.items)[0]?.checkout,d=info?.shipping
  const pay=({mobile:'Pago móvil en Bs.',transferBs:'Transferencia en Bs.',zelle:'Zelle',wallet:'Pagado con billetera',complimentary:'Sin monto por cobrar'})[info?.method||order.method]||(d?'Pago por coordinar':'Pago en tienda')
- return pay+(info?.quote?'<br>'+bsSummary(info.due??order.total_cents,info.quote):'')+(info?.wallet?'<br>Billetera · '+usd(info.wallet/100)+' · Restante '+usd(info.due/100):'')+(info?.discount?'<br>Descuento · '+usd(info.discount/100):'')+(d?'<p><b>Delivery · '+d.km+' km · '+usd(d.fee/100)+'</b><br>'+esc(d.address)+'<br>'+esc(d.phone)+' · <a href="https://www.google.com/maps/search/?api=1&amp;query='+encodeURIComponent(d.lat+','+d.lng)+'" target="_blank" rel="noopener">Ver destino</a></p>':' · Retiro en tienda')
+ const deliveryState={pendiente:'Esperando a Ruta 7',recibido:'Recibido por Ruta 7',asignado:'Conductor asignado',en_camino:'En camino',entregado:'Entregado',cancelado:'Delivery cancelado'}
+ return (order.ruta7&&order.status==='confirmed'?'<strong>Ruta 7 · '+esc(deliveryState[order.ruta7])+'</strong><br>':'')+pay+(info?.quote?'<br>'+bsSummary(info.due??order.total_cents,info.quote):'')+(info?.wallet?'<br>Billetera · '+usd(info.wallet/100)+' · Restante '+usd(info.due/100):'')+(info?.discount?'<br>Descuento · '+usd(info.discount/100):'')+(d?'<p><b>Delivery · '+d.km+' km · '+usd(d.fee/100)+'</b><br>'+esc(d.address)+'<br>'+esc(d.phone)+' · <a href="https://www.google.com/maps/search/?api=1&amp;query='+encodeURIComponent(d.lat+','+d.lng)+'" target="_blank" rel="noopener">Ver destino</a></p>':' · Retiro en tienda')
 }
 let webOrders=[]
 function shopOrdersHTML(orders,review){
@@ -487,3 +488,54 @@ async function storeSettingsPage(){
   }
  }catch(error){if(section==='store-settings')$('dashcontent').textContent=error.message}
 }
+
+async function rutaPage(){
+ const panel=$('dashcontent')
+ panel.textContent='Consultando conexión…'
+ try{
+  const {enabled}=await api('ruta7-admin')
+  if(section!=='ruta7')return
+  panel.innerHTML='<section class="dsection stack"><h2>'+(enabled?'Clave activa':'Sin activar')+'</h2><p>Al activar, Ruta 7 podrá consultar los nuevos pedidos con delivery después de confirmar el cobro. Compartirá el nombre, teléfono, ubicación y dirección de entrega. Cada envío se registra en Pedidos web.</p><p>Activa la clave cuando el servidor de Ruta 7 esté preparado. La tarifa sigue siendo la configurada en la tienda.</p><a href="/api/ruta7/v1" target="_blank" rel="noopener">Instrucciones para el desarrollador</a><a href="/api/ruta7/v1/ejemplo" target="_blank" rel="noopener">Ver ejemplo sin datos reales</a><button class="dashcta" id="rutaKey">'+(enabled?'Revocar clave':'Activar y generar clave')+'</button><p id="rutaNote" role="status"></p></section>'
+  $('rutaKey').onclick=async e=>{
+   const b=e.currentTarget
+   if(!confirm(enabled?'Se detendrá la sincronización de Ruta 7. Los envíos abiertos se conservarán para la próxima conexión.':'¿Permitir que el servidor con esta clave reciba los nuevos deliveries confirmados y actualice su estado?'))return
+   b.disabled=true
+   try{
+    const result=await api('ruta7-admin',{action:enabled?'revoke':'create'})
+    if(section!=='ruta7')return
+    if(result.token){
+     modal('Clave de Ruta 7','<p>Solo se muestra una vez. Guárdala en el servidor de Ruta 7 como RUTA7_TOKEN. Compártela por un gestor de contraseñas.</p><input id="rutaSecret" readonly type="password" autocomplete="off"><button id="copyRuta" class="dashcta">Copiar clave</button><small id="rutaCopied" role="status"></small>')
+     const field=$('rutaSecret')
+     field.value=result.token
+     $('copyRuta').onclick=async()=>{
+      try{await navigator.clipboard.writeText(field.value);$('rutaCopied').textContent='Clave copiada.'}
+      catch{field.type='text';field.select();$('rutaCopied').textContent='Copia la clave seleccionada.'}
+     }
+     dlg.addEventListener('close',()=>{field.value=''}, {once:true})
+    }
+    await rutaPage()
+   }catch(err){b.disabled=false;if($('rutaNote'))$('rutaNote').textContent=err.message}
+  }
+ }catch(err){if(section==='ruta7')panel.textContent=err.message}
+}
+
+let rutaRefreshing=false
+setInterval(async()=>{
+ if(document.hidden||rutaRefreshing)return
+ const historyBox=$('shopHistory')
+ const reviewing=admin&&owner&&section==='web-orders'&&!dlg.open
+ if(!reviewing&&!(historyBox&&dlg.open))return
+ rutaRefreshing=true
+ try{
+  if(reviewing){
+   const rows=await api('shop/review')
+   if(section==='web-orders'&&!dlg.open&&JSON.stringify(rows)!==JSON.stringify(webOrders)){
+    webOrders=rows
+    $('dashcontent').innerHTML='<section class="dsection"><div class="row">'+button('dashnav','store-settings','Configurar pagos y delivery','dashghost')+'</div>'+shopOrdersHTML(rows,true)+'</section>'
+   }
+  }else{
+   const data=await api('shop/account')
+   if(historyBox.isConnected&&dlg.open&&data.customer)historyBox.innerHTML=shopOrdersHTML(data.orders,false)
+  }
+ }catch{/* Retry on the next visible interval. */}finally{rutaRefreshing=false}
+},15000)

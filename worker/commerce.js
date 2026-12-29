@@ -49,7 +49,7 @@ async function commerceRoute(request,env,url,staff,ctx){
  }
  if(request.method==='GET'&&path==='review'){
   if(!staff.owner)return fail('Solo administración puede revisar pagos.',403)
-  return json((await db.prepare('SELECT id,created,email,name,method,CASE WHEN EXISTS (SELECT 1 FROM sale_changes c WHERE c.sale_id=shop_orders.id AND c.action=\'void\') THEN \'cancelled\' ELSE status END AS status,total_cents,items,proof IS NOT NULL AS has_proof,EXISTS (SELECT 1 FROM receipts r WHERE r.sale_id=shop_orders.id) AS has_sale FROM shop_orders ORDER BY created DESC LIMIT 200').all()).results)
+  return json((await db.prepare('SELECT id,created,email,name,method,CASE WHEN EXISTS (SELECT 1 FROM sale_changes c WHERE c.sale_id=shop_orders.id AND c.action=\'void\') THEN \'cancelled\' ELSE status END AS status,(SELECT json_extract(value,\'$.state\') FROM shop_settings WHERE key=\'ruta7:\'||shop_orders.id) AS ruta7,total_cents,items,proof IS NOT NULL AS has_proof,EXISTS (SELECT 1 FROM receipts r WHERE r.sale_id=shop_orders.id) AS has_sale FROM shop_orders ORDER BY created DESC LIMIT 200').all()).results)
  }
  if(request.method==='GET'&&path==='proof'){
   if(!staff.owner)return fail('Acceso restringido.',403)
@@ -60,7 +60,7 @@ async function commerceRoute(request,env,url,staff,ctx){
  const token=request.headers.get('cookie')?.match(/(?:^|;\s*)__Host-encarguito-shop=([a-f0-9]{64})(?:;|$)/)?.[1]
  const customer=token?await db.prepare('SELECT c.email,c.first_name,c.last_name FROM shop_sessions s JOIN shop_customers c ON c.email=s.email WHERE s.token_hash=? AND s.expires>?').bind(await sha(token),Date.now()).first()??null:null
  if(request.method==='GET'&&path==='account'){
-  const orders=customer?(await db.prepare('SELECT id,created,method,CASE WHEN EXISTS (SELECT 1 FROM sale_changes c WHERE c.sale_id=shop_orders.id AND c.action=\'void\') THEN \'cancelled\' ELSE status END AS status,total_cents,items FROM shop_orders WHERE customer_account=? ORDER BY created DESC LIMIT 50').bind(customer.email).all()).results:[]
+  const orders=customer?(await db.prepare('SELECT id,created,method,CASE WHEN EXISTS (SELECT 1 FROM sale_changes c WHERE c.sale_id=shop_orders.id AND c.action=\'void\') THEN \'cancelled\' ELSE status END AS status,(SELECT json_extract(value,\'$.state\') FROM shop_settings WHERE key=\'ruta7:\'||shop_orders.id) AS ruta7,total_cents,items FROM shop_orders WHERE customer_account=? ORDER BY created DESC LIMIT 50').bind(customer.email).all()).results:[]
   const rewards=customer?await db.prepare('SELECT points,earned_cents FROM loyalty_progress WHERE email=?').bind(customer.email).first():null
   return json({customer,orders,policy:customer?await rewardPolicy(db):null,balance:await walletBalance(db,customer?.email),points:rewards?.points??0,earned:rewards?.earned_cents??0})
  }
@@ -212,4 +212,65 @@ async function commerceRoute(request,env,url,staff,ctx){
  if(!result.meta.changes)return fail('Este pedido ya fue enviado. Conserva su referencia '+a.id.slice(0,8).toUpperCase()+'.',409)
  queueAdminPush(ctx,env,'order')
  return json({id:a.id,total,wallet,due,status:'pending'},201)
+}
+
+// One server-to-server credential, scoped to deliveries. Only the owner can issue it.
+const rutaBase='/api/ruta7/v1'
+const rutaGuide=`Tu Encarguito → Ruta 7 · v1
+Base https://www.tuencargito.com/api/ruta7/v1
+Prueba GET /ejemplo (datos ficticios, nunca despachar).
+Producción desde el servidor con Authorization: Bearer <RUTA7_TOKEN>
+GET /envios cada 15 s. Por cada evento crear, guardar en Ruta 7 una sola vez por id y mostrar en despacho. El pedido ya está pagado. No cobrar al cliente. Tarifa en centavos USD de la tienda, no es cotización de Ruta 7.
+POST /estado con Content-Type: application/json
+{"id":"ID_DE_TIENDA","estado":"recibido"}
+Luego asignado → en_camino → entregado. Puede enviar cancelado antes de entregar. Si llega evento cancelar, detener el despacho y confirmar cancelado. Reintentar errores de red con el mismo id. No crear dos viajes.
+Los eventos se repiten hasta confirmarlos. Máximo 50 por consulta. 401 clave inválida, 404 envío inexistente, 409 transición inválida. No registrar teléfonos, direcciones o claves en logs. Usar solo para entrega.`
+async function rutaAdmin(req,db){
+ const config=await db.prepare("SELECT value FROM shop_settings WHERE key='ruta7_key'").first()
+ if(req.method==='GET')return json({enabled:!!config})
+ const body=await req.json().catch(()=>null)
+ if(body?.action==='revoke'){
+  await db.prepare("DELETE FROM shop_settings WHERE key='ruta7_key'").run()
+  return json({enabled:false})
+ }
+ if(body?.action!=='create'||config)return fail('Ya hay una clave o la solicitud es inválida.',409)
+ const token='r7_'+randomToken()
+ const result=await db.prepare("INSERT OR IGNORE INTO shop_settings(key,value) VALUES('ruta7_key',?)").bind(await sha(token)).run()
+ return result.meta.changes?json({enabled:true,token},201):fail('Ya existe una clave.',409)
+}
+async function rutaConnector(req,db,path){
+ if(req.method==='GET'&&path===rutaBase)return new Response(rutaGuide,{headers:{'content-type':'text/plain;charset=utf-8'}})
+ if(req.method==='GET'&&path===rutaBase+'/ejemplo')return json({prueba:true,eventos:[{evento:'crear',id:'demo-001',confirmado:'2026-12-01T12:00:00Z',retiro:{lat:9.29,lng:-70.62,direccion:'Tienda de prueba'},destino:{lat:9.28,lng:-70.61,direccion:'Dirección ficticia',nombre:'Prueba',telefono:'00000000000'},tarifa_centavos:150,cobrar_centavos:0}]})
+ const token=req.headers.get('authorization')?.match(/^Bearer (r7_[a-f0-9]{64})$/i)?.[1]
+ if(!token)return fail('Falta la clave de Ruta 7.',401)
+ const key=await sha(token)
+ const active=await db.prepare("SELECT value FROM shop_settings WHERE key='ruta7_key'").first()
+ if(!active||!same(active.value,key))return fail('Clave inválida.',401)
+ const voided="EXISTS(SELECT 1 FROM sale_changes c WHERE c.sale_id=o.id AND c.action='void')"
+ if(req.method==='GET'&&path===rutaBase+'/envios'){
+  const rows=(await db.prepare(`SELECT o.id,o.name,o.reviewed_at,json_extract(o.items,'$[0].checkout.shipping') AS shipping,
+   json_extract(q.value,'$.address') AS address,${voided} AS cancelled
+   FROM shop_settings q JOIN shop_orders o ON o.id=substr(q.key,7)
+   WHERE q.key GLOB 'ruta7:*' AND o.status='confirmed' AND
+   (json_extract(q.value,'$.state')='pendiente' OR (json_extract(q.value,'$.state') NOT IN ('cancelado','entregado') AND ${voided}))
+   ORDER BY o.reviewed_at,o.id LIMIT 50`).all()).results
+  return json({prueba:false,eventos:rows.map(o=>{
+   if(o.cancelled)return {evento:'cancelar',id:o.id}
+   const d=JSON.parse(o.shipping)
+   return {evento:'crear',id:o.id,confirmado:o.reviewed_at,retiro:{...d.origin,direccion:o.address},destino:{lat:d.lat,lng:d.lng,direccion:d.address,nombre:o.name,telefono:d.phone},tarifa_centavos:d.fee,cobrar_centavos:0}
+  })})
+ }
+ if(req.method!=='POST'||path!==rutaBase+'/estado')return fail('Ruta no encontrada.',404)
+ if(req.headers.get('content-type')?.split(';')[0]!=='application/json')return fail()
+ const {id,estado}=await req.json().catch(()=>null)||{}
+ const transitions={pendiente:['recibido','cancelado'],recibido:['asignado','cancelado'],asignado:['en_camino','cancelado'],en_camino:['entregado','cancelado'],entregado:[],cancelado:[]}
+ if(typeof id!=='string'||!id||id.length>100||typeof estado!=='string'||!Object.hasOwn(transitions,estado)||estado==='pendiente')return fail()
+ const row=await db.prepare(`SELECT q.value,${voided} AS cancelled FROM shop_orders o JOIN shop_settings q ON q.key='ruta7:'||o.id WHERE o.id=?`).bind(id).first()
+ if(!row)return fail('Envío no encontrado.',404)
+ const old=JSON.parse(row.value)
+ if(row.cancelled&&estado!=='cancelado')return fail('Pedido anulado.',409)
+ if(old.state===estado)return json({ok:true})
+ if(!transitions[old.state].includes(estado))return fail('Cambio de estado inválido.',409)
+ const result=await db.prepare(`UPDATE shop_settings SET value=? WHERE key=? AND value=? AND EXISTS(SELECT 1 FROM shop_settings WHERE key='ruta7_key' AND value=?) AND (?='cancelado' OR NOT EXISTS(SELECT 1 FROM sale_changes WHERE sale_id=? AND action='void'))`).bind(JSON.stringify({...old,state:estado,updated:new Date().toISOString()}),'ruta7:'+id,row.value,key,estado,id).run()
+ return result.meta.changes?json({ok:true}):fail('Estado modificado, vuelve a consultar.',409)
 }

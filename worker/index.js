@@ -255,6 +255,7 @@ const storeHandler={async fetch(request,env,ctx){
  }
  const seo=await seoRoute(request,env,url);if(seo)return seo
  const handled=await authRoutes(request,env,url);if(handled)return handled
+ if(path===rutaBase||path.startsWith(rutaBase+'/'))return rutaConnector(request,db,path)
  const email=await getIdentity(request,env)
  const saleForDisplay=sale=>sale.seller&&normalizedEmail(sale.seller)===normalizedEmail(env.STORE_OWNER)?{...sale,seller:'Propietario'}:sale
  const owners=[env.STORE_OWNER,env.STORE_ADMIN].filter(Boolean).map(x=>x.trim().toLowerCase())
@@ -264,6 +265,11 @@ const storeHandler={async fetch(request,env,ctx){
  if(path==='/api/admin-backup-codes'){
   if(!admin||request.method!=='POST'||request.headers.get('origin')!==url.origin||request.headers.get('content-type')!=='application/json')return fail('Acceso restringido.',403)
   return createBackupCodes(request,env,email)
+ }
+ if(path==='/api/ruta7-admin'){
+  if(!owner)return fail('Acceso restringido.',403)
+  if(request.method==='GET'||request.method==='POST'&&request.headers.get('origin')===url.origin&&request.headers.get('content-type')==='application/json')return rutaAdmin(request,db)
+  return fail('Acceso restringido.',403)
  }
  if(path.startsWith('/api/admin-push/'))return adminPushRoute(request,env,url,role,email)
  if(path.startsWith('/api/operations/'))return storeOperations(request,env,url,{role,email,owner},ctx)

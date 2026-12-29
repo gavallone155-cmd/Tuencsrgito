@@ -923,6 +923,17 @@ assert.equal((await rewardAccount()).points,10)
 await visit('test','account-payment',{kind:'sale',id:deferred.id,amount:1.45,method:'Zelle',reference:'',key:crypto.randomUUID()})
 assert.equal((await rewardAccount()).points,12)
 console.log('OK: points from POS, confirmed orders and paid installments, automatic conversion, carry, cancellation and duplicate protection')
+const r7token=(await visit('test','ruta7-admin',{action:'create'},201)).token
+const r7call=async (body,expected=200,token=r7token)=>{
+ const response=await worker.fetch(new Request('https://test.invalid/api/ruta7/v1/'+(body?'estado':'envios'),{method:body?'POST':'GET',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:body?JSON.stringify(body):undefined}),env)
+ assert.equal(response.status,expected)
+ return response.json()
+}
+await visit('cash','ruta7-admin',{action:'create'},403)
+await visit('employee','ruta7-admin',null,403)
+await visit('sister','ruta7-admin',{action:'create'},409)
+await r7call(null,401,'wrong')
+assert.deepEqual((await r7call()).eventos,[])
 const pointsDelivery={...delivered,id:crypto.randomUUID(),method:'store',lines:secondHalf.lines,total:5220}
 await shop('order',{body:pointsDelivery,cookie:creditSession,status:201})
 await shop('review',{cookie:testSession('test'),body:{...rewardConfirm,id:pointsDelivery.id}})
@@ -933,6 +944,26 @@ await shop('review',{cookie:testSession('test'),body:{...rewardConfirm,id:points
 assert.equal((await rewardAccount()).points,62)
 console.log('OK: shipping and redeemed wallet balances excluded from points')
 
+const r7events=(await r7call()).eventos
+assert.equal(r7events.length,1)
+assert.equal(r7events[0].id,pointsDelivery.id)
+assert.equal(r7events[0].destino.telefono,destination.phone)
+assert.ok(!JSON.stringify(r7events).includes('@'))
+assert.deepEqual((await r7call()).eventos,r7events)
+const r7update=(estado,code)=>r7call({id:pointsDelivery.id,estado},code)
+await r7update('entregado',409)
+await r7update('recibido')
+await r7update('recibido')
+assert.deepEqual((await r7call()).eventos,[])
+await r7update('asignado')
+await r7update('en_camino')
+const r7account=await rewardAccount()
+assert.equal(r7account.orders.find(o=>o.id===pointsDelivery.id).ruta7,'en_camino')
+await r7update('entregado')
+await r7update('cancelado',409)
+await visit('test','ruta7-admin',{action:'revoke'})
+await r7call(null,401)
+console.log('OK: Ruta 7 permissions, confirmed delivery, pickup exclusion, retries, status, revocation')
 const rulePath='operations/loyalty'
 const rules={enabled:true,per_usd:2,goal:75,reward:150,revision:0}
 for(const user of [null,'cash','employee']){
