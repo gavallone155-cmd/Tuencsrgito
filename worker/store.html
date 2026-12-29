@@ -693,24 +693,20 @@ body.dash .desktopMore{display:none!important}
 #sendchat textarea{resize:vertical;min-height:55px}
 #sendchat input,#sendchat textarea{font-size:16px;min-width:0;max-width:100%}
 @media(max-width:500px){#chatlog{max-height:34dvh;padding:7px}.bubble{font-size:14px}}
-/* Product stages for the two gift slides */
-#hero.motion[data-clip=kids]{background:linear-gradient(112deg,#ffefdc,#ffe1c9 50%,#ffc4a2)}
-#hero.motion[data-clip=toys]{background:radial-gradient(ellipse at 76% 48%,#357cc7,#103d83 45%,#081e48 96%)}
-#hero.motion[data-clip=toys] :is(h1,h1 em,.city){color:white}
-#hero.motion[data-clip=toys] .city{color:#bce6ff}
-#hero.motion[data-clip=toys] a{background:#fff;color:#102f61}
+/* Photo campaign — two gift slides */
+#hero.motion[data-clip=kids]{background:linear-gradient(105deg,#fff3e9,#f9e1d2 73%,#f6daca)}
+#hero.motion[data-clip=toys]{background:radial-gradient(ellipse at 74% 55%,#f6fcff,#c2ddf6 42%,#eaf4ff 88%)}
 #hero.motion[data-clip=kids] .city{color:#844125}
 #hero.motion:is([data-clip=kids],[data-clip=toys]) #heroProduct:has(.giftStage){
  inset:0 0 0 auto;height:100%;width:52%;background:none;box-shadow:none;overflow:visible;border-radius:0;animation:none;pointer-events:none}
-#hero svg.giftStage{stroke:none;width:100%;height:100%;display:block;overflow:visible}
-.giftStage .subject,.giftStage .spark{transform-box:fill-box;transform-origin:center}
+#hero .giftStage{stroke:none;width:100%;height:100%;display:block;overflow:visible}
+#hero .giftStage img{display:block;position:absolute;height:100%;width:auto;left:50%;translate:-50% 0;mask-image:linear-gradient(90deg,transparent,#000 9%,#000 94%,transparent)}
+.giftStage .subject{transform-box:fill-box;transform-origin:center}
 @media(prefers-reduced-motion:no-preference){
- .giftStage .subject{animation:giftHover 4.6s ease-in-out infinite}
- .giftStage .spark{animation:giftLight 2.4s ease-in-out infinite alternate}
- #hero[data-paused] .giftStage :is(.subject,.spark){animation-play-state:paused}
+ .giftStage .subject{animation:giftZoom 4.6s ease-in-out infinite}
+ #hero[data-paused] .giftStage .subject{animation-play-state:paused}
 }
-@keyframes giftHover{50%{transform:translateY(-8px) scale(1.055) rotate(2deg)}}
-@keyframes giftLight{to{opacity:.48;transform:scale(.72)}}
+@keyframes giftZoom{50%{transform:scale(1.065)}}
 </style>
 <div id="adminSplash" role="status"><img src="/app-icon-180.png?v=2" width="62" height="62" alt=""><span>Abriendo el panel de Tu Encarguito…</span></div>
 <div class="bar"><span data-icon="pin"></span>Valera · Retira en el C.C. Lameda, local 10</div>
@@ -1383,31 +1379,20 @@ function availableSlide([,,,,media,id,still]){
  const product=map[id]
  return product&&product.stock!==0&&(still||media==='ellos'||product.img.includes('-vista-'))
 }
-// Paths follow only the two original product photographs.
 function giftArtwork(x,kind){
  if(x.img!=='/foto/'+x.id)return productArtwork(x,'hero')
- const kids=kind==='kids'
- const sky=kids?`
-  <circle cx="217" cy="209" r="173" fill="#fff4dc"/>
-  <path fill="#ffca68" d="M55 39a45 45 0 1 0 52 62Q42 102 55 39"/>
-  <path fill="#fff9ef" d="M-90 430Q-80 300 5 335Q24 260 92 290Q125 221 201 302Q247 289 275 316Q316 245 375 270Q414 196 510 241Q610 210 619 430Z"/>
-  <ellipse cx="204" cy="359" rx="108" ry="14" fill="#ae6944" opacity=".16" filter="url(#blurGift)"/>`:`
-  <defs><pattern id="dotsGift" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="2" fill="white" opacity=".28"/></pattern></defs>
-  <circle cx="199" cy="202" r="191" fill="url(#dotsGift)"/>
-  <circle cx="199" cy="202" r="159" fill="#478edb" stroke="#8ecfff" stroke-width="2"/>
-  <path d="M-9 430V361H407V430" fill="#447ac1"/>
-  <ellipse cx="199" cy="361" rx="208" ry="26" fill="#acd9ff" stroke="white" stroke-width="2"/>
-  <ellipse cx="199" cy="358" rx="119" ry="12" fill="#0c2c67" opacity=".55" filter="url(#blurGift)"/>`
- const outline=kids?'M95 50 Q127 26 162 52 L190 65 Q222 70 207 119 Q207 149 189 166 Q234 166 226 196 Q222 218 178 209 Q174 243 152 265 L148 344 Q145 383 97 347 Q83 389 45 370 Q27 362 41 267 Q29 251 33 210 L-4 214 Q-29 213 -21 185 Q-18 157 75 157 L54 123 Q40 68 82 48Z M94 282L98 325L106 278Z':'M52 43L337 35L328 426L66 415Z'
+ if(kind==='kids')return '<div class="giftStage"><img class="subject" src="/media/set-peluche.webp" alt="Conjunto azul de bebé con osito de peluche"></div>'
  return `<svg class="giftStage" viewBox="0 0 400 400" role="img" aria-label="${esc(x.n)}">
- <defs><filter id="blurGift"><feGaussianBlur stdDeviation="7"/></filter>
- <clipPath id="giftOutline"><path d="${outline}" clip-rule="evenodd"/></clipPath>
- <path id="glintGift" d="M0 -22Q2 -2 17 0Q2 2 0 22Q-2 2 -17 0Q-2 -2 0 -22"/></defs>
- ${sky}
- <g fill="${kids?'#e59342':'#fff'}"><use class="spark" href="#glintGift" x="43" y="186"/><use href="#glintGift" x="349" y="93"/><use class="spark" href="#glintGift" x="365" y="243"/></g>
- <g class="subject" style="filter:drop-shadow(3px 8px 7px #18233930)">
- <g transform="${kids?'translate(86 3) scale(.94) rotate(-9 103 196)':'translate(42 6) scale(.80) rotate(4 195 230)'}">
- <image href="${esc(originalPhoto(x.img))}" ${kids?'x="-230" y="-355" width="788" height="1050"':'width="394" height="525"'} clip-path="url(#giftOutline)"/></g></g></svg>`
+ <defs>
+ <linearGradient id="giftPlinth"><stop stop-color="#aac9ea"/><stop offset=".36" stop-color="#f6fcff"/><stop offset="1" stop-color="#8fb4d9"/></linearGradient>
+ <radialGradient id="giftShadow"><stop stop-color="#254975" stop-opacity=".5"/><stop offset="1" stop-color="#254975" stop-opacity="0"/></radialGradient>
+ <clipPath id="giftOutline"><path d="M52 43L337 35L328 426L66 415Z"/></clipPath>
+ </defs>
+ <path d="M-24 365H424V430H-24Z" fill="url(#giftPlinth)"/>
+ <ellipse cx="200" cy="365" rx="224" ry="25" fill="#e6f4ff"/>
+ <ellipse cx="205" cy="363" rx="175" ry="23" fill="url(#giftShadow)"/>
+ <g class="subject"><g transform="translate(40 9) scale(.82) rotate(-2 195 230)">
+ <image href="${esc(originalPhoto(x.img))}" width="394" height="525" clip-path="url(#giftOutline)"/></g></g></svg>`
 }
 function slide(i){
  if(admin)return
