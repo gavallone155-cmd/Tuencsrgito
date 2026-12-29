@@ -346,6 +346,22 @@ const storeHandler={async fetch(request,env,ctx){
   if(path==='/api/inbox'&&support)return json(await rows('SELECT id,name,pending,updated,(SELECT agent FROM messages WHERE thread=threads.id ORDER BY id DESC LIMIT 1) AS lastAgent FROM threads ORDER BY pending DESC, updated DESC LIMIT 200'))
   if(path==='/api/thread'&&support)return chatLog(url.searchParams.get('id')||'')
   if(path==='/api/team'&&owner)return json([...owners.filter(x=>x!==normalizedEmail(env.STORE_OWNER)).map(email=>({email,role:'owner'})),...await rows('SELECT email,role FROM staff ORDER BY email')])
+  if(path==='/api/accounting'&&owner){
+   const from=url.searchParams.get('from')||'0001-01-01',to=url.searchParams.get('to')||'9999-12-31'
+   const valid=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d
+   if(!valid(from)||!valid(to)||from>to)return fail('Revisa las fechas del informe.')
+   return json(await rows(`
+    SELECT date(created,'-4 hours') day,'sales' category,count(*) qty,round(sum(total),2) amount,
+      CASE WHEN count(margin)=count(*) THEN round(sum(margin),2) END profit,
+      '' employee,'' label,'' period,'' method
+    FROM active_sales WHERE date(created,'-4 hours') BETWEEN ? AND ? GROUP BY 1
+    UNION ALL
+    SELECT e.day,CASE WHEN p.id IS NULL THEN 'expense' ELSE 'staff' END,1,e.amount,NULL,
+      p.employee,coalesce(p.kind,e.label),p.period,p.method
+    FROM expenses e LEFT JOIN employee_payments p ON p.id=e.id
+    WHERE e.day BETWEEN ? AND ? AND p.voided_at IS NULL
+    ORDER BY day DESC,category`,from,to,from,to))
+  }
   if(path==='/api/finance'&&owner){
    const month=url.searchParams.get('month')||''
    if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))return fail()

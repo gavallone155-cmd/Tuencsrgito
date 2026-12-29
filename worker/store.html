@@ -795,6 +795,47 @@ body.dash .desktopMore{display:none!important}
 .blueReports .methodRow b{margin-left:auto;color:#092c50}
 @container(min-width:415px){.blueReports .ringArea{grid-template-columns:42% 1fr}}
 @media(max-width:1000px){.dash .blueReports{grid-template-columns:1fr}}
+.dash .admin-top #openMenu,.ledgerHero,body:not(.dash) .quickbar{background:linear-gradient(120deg,#031e42,#064584 62%,#0867ae);color:white;box-shadow:0 5px 15px #062f601c;border:0}
+.dash .admin-top #openMenu{border-radius:12px;font-weight:750;letter-spacing:.01em}
+.dash .admin-top img,.dash #sidebar .mark img,.dash #shop .photo img{object-fit:contain}
+.dash :is(h1,h2,.dcard strong){letter-spacing:-.035em;line-height:1.2;overflow-wrap:anywhere}
+.dash :is(.dcard,.dsection,.payroll-entry){border-radius:17px;box-shadow:0 4px 17px #06356708;font-variant-numeric:tabular-nums}
+.dash .dmuted{line-height:1.5;color:#47617d}
+.ledgerHero{border-radius:20px;padding:clamp(16px,3vw,26px);margin-bottom:14px}
+.ledgerHero small{font-size:11px;letter-spacing:.14em;color:#bde3ff;font-weight:750}
+.ledgerHero h2{color:#fff;font-size:clamp(24px,4vw,32px);margin:6px 0 20px}
+.ledgerHero form,.ledgerTools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end}
+.ledgerHero label{display:grid;gap:5px;font-size:14px;color:white;font-weight:650;min-width:0}
+.ledgerHero :is(button,input,select){background:white;color:#082e55;font-size:14px;padding:8px;border-radius:10px;min-height:45px;min-width:0;width:100%;border:0;box-sizing:border-box}
+.ledgerHero button{font-weight:750;background:#c0eaff}
+.ledgerHero button:disabled{opacity:.55}
+.ledgerTools{border-top:1px solid #ffffff45;margin-top:16px;padding-top:16px}
+.ledgerLinks{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 18px}
+.ledgerLinks button{flex:auto;min-height:44px}
+#ledgerContent .dsection{margin-top:14px}
+.ledgerLine{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 0;border-bottom:1px solid #e4edf7;overflow-wrap:anywhere}
+.ledgerLine small{display:block;color:#516980;margin-top:4px}
+.ledgerLine b{color:#064b91;white-space:nowrap}
+#payHistory,#ledgerMore{margin-top:14px}
+@media(max-width:420px){.ledgerHero form label{grid-column:1/-1}.ledgerHero input{font-size:16px}}
+@media(max-width:680px){
+ body:not(.dash){padding-bottom:calc(94px + env(safe-area-inset-bottom))}
+ body:not(.dash) .quickbar{padding:7px 4px calc(12px + env(safe-area-inset-bottom));box-shadow:0 -4px 18px #001e4229;border-top:1px solid #427ab0;align-items:stretch}
+ body:not(.dash) .quickbar :is(button,#contact){font:700 clamp(11px,3vw,13px)/1.1 system-ui;color:white;white-space:normal;grid-template-rows:27px auto;gap:4px;min-height:58px;padding:4px 0 0;align-items:start;border-radius:12px;flex:1;letter-spacing:-.02em}
+ body:not(.dash) .quickbar #contact{flex:1.25;text-wrap:balance}
+ body:not(.dash) .quickbar :is(button,#contact) svg{height:26px;width:26px}
+ body:not(.dash) .quickbar :is(button,#contact):active,body:not(.dash) .quickbar button[aria-pressed=true]{background:#ffffff24}
+ .quickbar .quick-count:not([hidden]){background:#c0edff;color:#052e57;height:18px;min-width:18px;font-size:11px;left:calc(50% + 8px)}
+}
+#modal:has([data-action="share-store"]){background:linear-gradient(140deg,#031e42,#075699);color:white;border:none}
+#modal:has([data-action="share-store"]) .circle{color:#063461;background:white}
+.dash #dashcontent .ledgerHero h2{margin:8px 0 18px;color:white;font-size:26px}
+#modal:has([data-action="share-store"]) #mtitle{color:white}
+#modal:has([data-action="share-store"]) .btn{border:1px solid #ffffff42;color:#fff;background:#ffffff12;min-height:50px;border-radius:13px}
+#modal:has([data-action="share-store"]) [data-action="shop-account"]{background:#dbf2ff;color:#08325e}
+#items .tile .item b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.3;min-height:2.6em;font-weight:600;overflow-wrap:anywhere}
+#items .tile .picture img:not(.capture){mix-blend-mode:normal;object-fit:contain;background:#f5f7fa}
+.dash .inventory-thumb,.dash .editor-photo-preview{background:#f4f8fc;border-radius:12px;overflow:hidden}
 </style>
 <div id="adminSplash" role="status"><img src="/app-icon-180.png?v=2" width="62" height="62" alt=""><span>Abriendo el panel de Tu Encarguito…</span></div>
 <div class="bar"><span data-icon="pin"></span>Valera · Retira en el C.C. Lameda, local 10</div>
@@ -1598,7 +1639,7 @@ function buildDash(){
  ['Productos y compras',[['stock','Inventario','stock']]],
  ...(owner?[['Promociones y fidelidad',[['banners','Banners','home'],['coupons','Cupones','stock'],['wallet','Billeteras','cash'],['loyalty','Puntos de fidelidad','cash'],['offers','Enviar ofertas','chat']]]]:[]),
  ['Tareas y avisos',[['tasks','Mis tareas','people'],['device-notifications','Notificaciones','chat']]],
- ...(owner?[['Finanzas y reportes',[['expenses','Gastos','cash'],['payroll','Pago de empleados','people'],['reports','Reportes y ganancias','home']]]]:[]),
+ ...(owner?[['Finanzas y reportes',[['expenses','Gastos','cash'],['accounting','Contabilidad y nómina','expenses'],['payroll','Pago de empleados','people'],['reports','Reportes y ganancias','home']]]]:[]),
  ...(role!=='cashier'?[['Equipo',[['chat','Mensajes','chat'],['store-settings','Configuración de la tienda','stock'],...(owner?[['team','Usuarios y roles','people']]:[])]]]:[])
  ]
  side.setAttribute('aria-label','Menú de administración')
@@ -1627,7 +1668,7 @@ function buildDash(){
  document.body.append(shade,side)
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('menu-open'))setMenuOpen(false)})
  matchMedia('(max-width:700px)').addEventListener('change',()=>setMenuOpen(false))
- main.insertAdjacentHTML('afterbegin','<div class="admin-top"><button id="openMenu" aria-expanded="false" aria-controls="sidebar" aria-label="Abrir menú">☰ <span>Menú</span></button><img src="/app-icon-180.png?v=2" alt=""><strong>Tu Encarguito</strong><button data-action="refresh-panel" aria-label="Recargar página" title="Recargar página">↻</button></div><div id="dashhead"><div><h1 id="dashTitle"></h1><p id="dashSub"></p><div id="dashLinks"><a href="/">Ver tienda</a><a href="/logout">Cerrar sesión</a></div></div><input id="dashMonth" type="month" aria-label="Mes de consulta" hidden></div><div id="dashcontent"></div>')
+ main.insertAdjacentHTML('afterbegin','<div class="admin-top"><button id="openMenu" aria-expanded="false" aria-controls="sidebar" aria-label="Abrir menú">☰ <span>Menú</span></button><img src="/foto/logo?v=4" alt=""><strong>Tu Encarguito</strong><button data-action="refresh-panel" aria-label="Recargar página" title="Recargar página">↻</button></div><div id="dashhead"><div><h1 id="dashTitle"></h1><p id="dashSub"></p><div id="dashLinks"><a href="/">Ver tienda</a><a href="/logout">Cerrar sesión</a></div></div><input id="dashMonth" type="month" aria-label="Mes de consulta" hidden></div><div id="dashcontent"></div>')
  side.insertAdjacentHTML('beforeend',button('backup-codes','','Códigos de respaldo','backup-link')+'<small class="roleNote">'+esc(roles[role])+'</small>')
  main.insertAdjacentHTML('beforeend','<div class="business-footer">Tu Encarguito, C.A. · Valera, Trujillo<br>Creado por Gennaro</div>')
  const labelTables=()=>{
@@ -1652,7 +1693,7 @@ function buildDash(){
  try{restored=sessionStorage.getItem('teRefreshSection');sessionStorage.removeItem('teRefreshSection')}catch{}
  const permitted=groups.flatMap(([,options])=>options.map(([key])=>key))
  if(!restored&&performance.getEntriesByType('navigation')[0]?.type==='reload')restored=history.state?.storeSection
- const notificationSections={reportes:'reports',ruta7:'ruta7',banners:'banners',avisos:'device-notifications',tasks:'tasks',chat:'chat','web-orders':'web-orders'}
+ const notificationSections={contabilidad:'accounting',reportes:'reports',ruta7:'ruta7',banners:'banners',avisos:'device-notifications',tasks:'tasks',chat:'chat','web-orders':'web-orders'}
  const followNotification=()=>{
   const next=notificationSections[location.hash.slice(1)]
   if(next&&permitted.includes(next)){
@@ -1666,7 +1707,7 @@ function buildDash(){
  if(!followNotification())switchDash(permitted.includes(restored)?restored:owner?'home':role==='manager'?'stock':'pos')
 }
 function switchDash(k){
- if(!admin||(!owner&&['home','sales','team','expenses','reports','web-orders','payroll','offers','wallet','loyalty','coupons','banners','ruta7'].includes(k))||(role==='cashier'&&['chat','orders','accounts','store-settings'].includes(k)))return
+ if(!admin||(!owner&&['home','sales','team','expenses','reports','web-orders','accounting','payroll','offers','wallet','loyalty','coupons','banners','ruta7'].includes(k))||(role==='cashier'&&['chat','orders','accounts','store-settings'].includes(k)))return
  setMenuOpen(false)
  section=k
  try{history.replaceState({...history.state,storeSection:k},'')}catch{}
@@ -1677,11 +1718,12 @@ function switchDash(k){
  const menuInput=$('sidebar').querySelector('.menu-search input')
  if(menuInput.value){menuInput.value='';menuInput.dispatchEvent(new Event('input'))}
  $('sidebar').querySelectorAll('.navbtn').forEach(x=>{x.classList.toggle('selected',x.dataset.id===k);if(x.dataset.id===k)x.closest('details').open=true})
- const labels={ruta7:['Ruta 7 · Delivery','Conexión de pedidos confirmados'],banners:['Banners','Portada de la tienda'],loyalty:['Puntos de fidelidad','Acumulación y canje en la billetera'],tasks:['Tareas','Asignaciones del equipo'],wallet:['Billeteras','Crédito para clientes registrados'],offers:['Enviar ofertas','Avisos a clientes suscritos'],coupons:['Cupones','Códigos y descuentos'], 'device-notifications':['Notificaciones','Activa los avisos en este dispositivo'],'store-settings':['Configuración de la tienda','Datos del negocio, comprobantes y Zelle'],'web-orders':['Pedidos web','Revisa pedidos y capturas de pago'],orders:['Pedidos por encargo','Compras de clientes, seguimiento de envíos y entregas'],accounts:['Cuentas por cobrar','Créditos y saldos de pedidos por encargo'],customers:['Clientes','Directorio de contactos de la tienda'],cash:['Caja','Cobros registrados por día y forma de pago'],billing:['Facturación','Comprobantes comerciales emitidos'],expenses:['Gastos','Registro de egresos del negocio'],payroll:['Pago de empleados','Sueldos, adelantos, bonos y comisiones'],reports:['Reportes y ganancias','Control financiero mensual'],ai:['Encarguito AI','Grupo interno y reportes automáticos'],home:['Resumen general','Control financiero de Tu Encarguito'],sales:['Ventas y gastos','Registro y seguimiento mensual'],pos:['Punto de venta','Registra productos y pagos recibidos'],stock:['Inventario','Catálogo y control de existencias'],chat:['Mensajes','Consultas de clientes'],team:['Equipo','Administra los accesos de tu tienda']}
+ const labels={accounting:['Contabilidad y nómina','Tu Encarguito · Importes en dólares'],ruta7:['Ruta 7 · Delivery','Conexión de pedidos confirmados'],banners:['Banners','Portada de la tienda'],loyalty:['Puntos de fidelidad','Acumulación y canje en la billetera'],tasks:['Tareas','Asignaciones del equipo'],wallet:['Billeteras','Crédito para clientes registrados'],offers:['Enviar ofertas','Avisos a clientes suscritos'],coupons:['Cupones','Códigos y descuentos'], 'device-notifications':['Notificaciones','Activa los avisos en este dispositivo'],'store-settings':['Configuración de la tienda','Datos del negocio, comprobantes y Zelle'],'web-orders':['Pedidos web','Revisa pedidos y capturas de pago'],orders:['Pedidos por encargo','Compras de clientes, seguimiento de envíos y entregas'],accounts:['Cuentas por cobrar','Créditos y saldos de pedidos por encargo'],customers:['Clientes','Directorio de contactos de la tienda'],cash:['Caja','Cobros registrados por día y forma de pago'],billing:['Facturación','Comprobantes comerciales emitidos'],expenses:['Gastos','Registro de egresos del negocio'],payroll:['Pago de empleados','Sueldos, adelantos, bonos y comisiones'],reports:['Reportes y ganancias','Control financiero mensual'],ai:['Encarguito AI','Grupo interno y reportes automáticos'],home:['Resumen general','Control financiero de Tu Encarguito'],sales:['Ventas y gastos','Registro y seguimiento mensual'],pos:['Punto de venta','Registra productos y pagos recibidos'],stock:['Inventario','Catálogo y control de existencias'],chat:['Mensajes','Consultas de clientes'],team:['Equipo','Administra los accesos de tu tienda']}
  $('dashTitle').textContent=labels[k][0];$('dashSub').textContent=labels[k][1]
  $('shop').hidden=!['pos','stock'].includes(k)
  $('cats').hidden=$('shop').hidden
  $('dashcontent').hidden=!$('shop').hidden
+ if(k==='accounting')return accountingPanel()
  if(fin)return refreshFinance()
  if(k==='chat'){ $('dashcontent').innerHTML='<div class="dsection"><h2>Bandeja de atención</h2><div id="threads">Cargando conversaciones…</div></div>';return checkInbox()}
  if(k==='tasks')return tasksPage()
@@ -1794,7 +1836,64 @@ function mountDailyPlot(f){
  for(const b of document.querySelectorAll('.blueReports [data-series]'))b.onclick=()=>{series=b.dataset.series;draw()}
  draw()
 }
+let ledgerRange={from:localDay().slice(0,7)+'-01',to:localDay()}
+function exportAccounts(rows,format){
+ const xml=format==='xml'
+ const safe=v=>typeof v==='number'?v:'"'+(/^[\s]*[=+@-]/.test(v)?"'":'')+String(v).replaceAll('"','""')+'"'
+ const data=xml?'<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Contabilidad USD"><Table><Column ss:Width="120" ss:Span="7"/>'+rows.map(row=>'<Row>'+row.map(v=>'<Cell><Data ss:Type="'+(typeof v==='number'?'Number':'String')+'">'+esc(v).replace(/[\x00-\x08\x0b-\x1f]/g,'')+'</Data></Cell>').join('')+'</Row>').join('')+'</Table></Worksheet></Workbook>':'\ufeff'+rows.map(row=>row.map(safe).join(',')).join('\r\n')
+ const link=document.createElement('a')
+ link.href=URL.createObjectURL(new Blob([data],{type:xml?'application/vnd.ms-excel':'text/csv;charset=utf-8'}))
+ link.download='Tu-Encarguito-USD-'+(ledgerRange.from||'inicio')+'-'+(ledgerRange.to||'hoy')+'.'+format
+ link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+}
+async function accountingPanel(){
+ if(!owner||section!=='accounting')return
+ const seq=++finSeq,{from,to}=ledgerRange
+ $('dashcontent').innerHTML=`<section class="ledgerHero"><small>TU ENCARGUITO · USD</small><h2>Centro financiero</h2>
+ <form id="ledgerDates"><label>Desde<input type="date" name="from" value="${from}"></label><label>Hasta<input type="date" name="to" value="${to}"></label>
+ <button>Actualizar</button><button type="button" id="allDates">Todo el historial</button></form>
+ <div class="ledgerTools"><select aria-label="Formato de exportación" id="ledgerType"><option value="xml">Excel (XML)</option><option value="csv">CSV</option></select><button id="ledgerExport" disabled>Exportar</button></div></section>
+ <div class="ledgerLinks">${button('employee-payment','','Registrar pago','dashcta')+button('expense','','Registrar gasto','dashghost')}<button class="dashghost" id="goPOS">Realizar venta</button></div>
+ <div id="ledgerContent" aria-live="polite">Cargando movimientos…</div>`
+ $('goPOS').onclick=()=>switchDash('pos')
+ $('ledgerDates').onsubmit=e=>{
+  e.preventDefault()
+  const dates=Object.fromEntries(new FormData(e.target))
+  if(dates.from&&dates.to&&dates.from>dates.to)return toast('La fecha inicial debe ser anterior o igual a la final.')
+  ledgerRange=dates;accountingPanel()
+ }
+ $('allDates').onclick=()=>{ledgerRange={from:'',to:''};accountingPanel()}
+ $('ledgerDates').oninput=()=>{$('ledgerExport').disabled=true;$('ledgerContent').textContent='Pulsa Actualizar para aplicar las fechas.'}
+ try{
+  const data=await api('accounting?from='+from+'&to='+to)
+  if(seq!==finSeq||section!=='accounting'||$('ledgerContent').textContent.startsWith('Pulsa'))return
+  const sales=data.filter(r=>r.category==='sales'),staff=data.filter(r=>r.category==='staff'),other=data.filter(r=>r.category==='expense')
+  const sum=(list,key='amount')=>list.reduce((a,r)=>a+Math.round(r[key]*100),0)
+  const revenue=sum(sales),paid=sum(staff),spent=sum(other),gross=sum(sales,'profit'),known=sales.every(r=>r.profit!=null)
+  const stats=[['Ventas',revenue,sales.reduce((a,r)=>a+r.qty,0)+' operaciones'],['Costo de productos',known?revenue-gross:null,'Mercancía vendida'],['Ganancia bruta',known?gross:null,'Antes de gastos'],['Otros gastos',spent,'Sin nómina'],['Nómina pagada',paid,staff.length+' pagos'],['Resultado neto',known?gross-paid-spent:null,'Después de gastos y nómina']]
+  const names={sales:'Ventas',expense:'Gasto',staff:'Nómina'}
+  const file=[['Tu Encarguito · USD',from||'Inicio',to||'Hasta la fecha'],...stats.map(([name,n])=>[name,n==null?'Pendiente':n/100]),[],['Fecha','Tipo','Empleado','Concepto','Período','Medio','Importe USD','Ganancia bruta USD'],...data.map(r=>[r.day,names[r.category],r.employee||'',r.category==='sales'?r.qty+' ventas':r.label,r.period||'',r.method||'',r.amount,r.category==='sales'?r.profit??'Pendiente':''])]
+  $('ledgerExport').disabled=false
+  $('ledgerExport').onclick=()=>exportAccounts(file,$('ledgerType').value)
+  const byPerson=new Map()
+  for(const r of staff)byPerson.set(r.employee,(byPerson.get(r.employee)||0)+Math.round(r.amount*100))
+  const line=(name,detail,value)=>'<div class="ledgerLine"><div><strong>'+esc(name)+'</strong><small>'+esc(detail)+'</small></div><b>'+usd(value)+'</b></div>'
+  $('ledgerContent').innerHTML='<div class="dcards">'+stats.map(([label,n,note],i)=>card(label,n==null?'Pendiente':usd(n/100),note,i===0||i===5)).join('')+'</div>'+
+   (!known?'<p class="dmuted">Faltan costos en algunas ventas. El resultado queda pendiente.</p>':'')+
+   '<section class="dsection"><h2>Nómina por empleado</h2><p class="dmuted">Por fecha de pago. Los pagos anulados quedan excluidos.</p>'+
+   ([...byPerson].map(([name,cents])=>line(name,'Total pagado',cents/100)).join('')||'<p>Sin pagos en estas fechas.</p>')+
+   '<button class="dashghost" id="payHistory">Historial mensual y anulaciones</button></section><section class="dsection"><h2>Movimientos</h2><div id="ledgerRows"></div><button class="dashghost" id="ledgerMore">Ver más</button></section>'
+  $('payHistory').onclick=()=>switchDash('payroll')
+  let offset=0
+  const more=()=>{
+   $('ledgerRows').insertAdjacentHTML('beforeend',data.slice(offset,offset+30).map(r=>line(r.category==='sales'?'Ventas del día':r.category==='staff'?r.employee+' · '+r.label:r.label,[r.day,names[r.category],r.method,r.period].filter(Boolean).join(' · '),r.amount)).join('')||'<p>Sin movimientos en estas fechas.</p>')
+   offset+=30;$('ledgerMore').hidden=offset>=data.length
+  }
+  $('ledgerMore').onclick=more;more()
+ }catch(err){if(seq===finSeq&&section==='accounting')$('ledgerContent').textContent=err.message}
+}
 async function refreshFinance(){
+ if(section==='accounting')return accountingPanel()
  if(!owner||!['home','sales','expenses','reports','payroll'].includes(section))return
  const seq=++finSeq,k=section
  $('dashcontent').innerHTML='<div class="dsection">Cargando informe…</div>'
@@ -1843,7 +1942,7 @@ async function employeePaymentForm(){
    await api('employee-payment',{...data,id,amount:Number(data.amount)})
    if(form.isConnected)dlg.close()
    monthValue=data.day.slice(0,7);$('dashMonth').value=monthValue
-   if(section==='payroll')await refreshFinance()
+   if(section==='payroll'||section==='accounting')await refreshFinance()
    toast('Pago registrado en gastos.')
   }catch(err){if(form.isConnected)$('error').textContent=err.message}
   finally{submit.disabled=false}
